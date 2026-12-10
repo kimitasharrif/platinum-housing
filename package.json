@@ -1,0 +1,16 @@
+{
+  "name": "platinum-housing-tooling",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "supabase": "supabase",
+    "test:edge": "node --test supabase/tests-js/*.test.mjs",
+    "test:integration": "node --test --test-concurrency=1 supabase/tests-js/*.integration.mjs",
+    "test:browser": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2",
+    "supabase": "3.5.0"
+  }
+}

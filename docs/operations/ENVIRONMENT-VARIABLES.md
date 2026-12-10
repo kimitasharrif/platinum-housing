@@ -1,0 +1,18 @@
+# Environment variables
+
+Use the placeholder-only [frontend template](../../frontend/.env.example) and [Edge template](../../supabase/functions/.env.example). Bundled `VITE_` values are public. Store privileged values in deployment secrets or an ignored local environment file.
+
+| Name or setting | Visibility / storage | Environment and stage |
+| --- | --- | --- |
+| `PLATINUM_SITE_ORIGIN` | Vercel build-time setting, public in HTML result | Existing optional HTTPS origin, use approved domain for production SEO, omit for isolated preview |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | Public browser build config only | Planned M02, use corresponding local/preview/production project. Publishable key does not confer user permission. |
+| `VITE_SCREENING_LIVE`, `VITE_CAPTCHA_SITE_KEY`, `VITE_SCREENING_NOTICE_VERSION`, `VITE_SCREENING_PRIVACY_URL` | Public client | Set the flag to `true` only with the approved Turnstile site key, matching notice version, and published privacy URL. Without the flag the existing form is a demo. |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS` | Supabase runtime settings | Hosted Edge defaults where applicable |
+| `SUPABASE_SECRET_KEYS`, legacy `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL` | Privileged runtime or controlled operator use only | Hosted Edge defaults where applicable. Keep elevated client usage narrow. |
+| `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` | Operator or protected CI environment | Release operator only when needed; use least privilege and approved secret handling. |
+| `PHS_ALLOWED_ORIGINS`, `PHS_CAPTCHA_HOSTNAMES`, `PHS_PRIVACY_NOTICE_VERSION`, `PHS_RATE_HMAC_KEY`, `PHS_CAPTCHA_SECRET`, `PHS_CLIENT_IP_HEADER` | Edge runtime configuration, HMAC and CAPTCHA secret server-only | Match frontend origins, action `screening`, widget hostname and notice version. Use an independent random HMAC key of at least 32 characters. Configure a gateway-overwritten client-IP header for production. Requests without a trusted value share the fallback source bucket. |
+| Auth SMTP credentials and callback URLs | Supabase Auth settings | Planned M03. Verified sender, approved redirects and recovery experience in each environment. |
+| `PHS_EMAIL_API_KEY`, `PHS_PAYMENT_API_KEY`, `PHS_PAYMENT_WEBHOOK_SECRET`, `PHS_VERIFICATION_API_KEY`, `PHS_VERIFICATION_WEBHOOK_SECRET`, `PHS_SCAN_API_KEY` | Proposed server-only Edge secrets | R2 only for approved providers. Names may be finalized with provider selection and documented before implementation. |
+| `PHS_PREVIEW_PROJECT_REF`, `PHS_PRODUCTION_PROJECT_REF` | Non-secret operator identifiers, not browser variables by default | Target selection in reviewed commands, never hardcoded example refs. |
+
+Set public values in Vercel per deployment environment, and Edge secrets in the matching Supabase project. Use separate provider credentials for sandbox and production. During rotation deploy/test new keys, retire old keys, confirm telemetry redaction and remove old build artifacts with leaked material if applicable. Treat any `VITE_` variable as public. Scan the built browser bundle for stray privileged credentials. [Supabase Edge secrets](https://supabase.com/docs/guides/functions/secrets) · [Vercel environment variables](https://vercel.com/docs/environment-variables)

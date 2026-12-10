@@ -1,0 +1,11 @@
+# Business rules
+
+- **BR-01 Screening.** Anonymous intake is free, records the current notice version, and enters manual review. Staff can request clarification without overwriting original answers. Eviction, income evidence and move-in funds are review inputs.
+- **BR-02 Case and match.** Staff open at most one case per screening request. A customer can make later requests. A quote requires a staff-verified potential match. Match data includes verification time and source. Withdraw stale matches before any new quote.
+- **BR-03 Pricing.** Maintain the service catalog in USD cents. Charge one base service and only agreed additional fees. Preserve quote terms, line descriptions, unit prices and quantities when published and again on invoice.
+- **BR-04 Acceptance and invoice.** The linked customer accepts a live, unexpired quote after reviewing agreed terms. Generate one invoice per accepted quote in the same transaction. Keep a history of superseded quotes. No invoice or collection before an eligible match and quote acceptance.
+- **BR-05 Payment.** Only verified amounts for the invoice count toward settlement. A duplicate, pending, failed, reversed or refunded amount cannot unlock work. Record manual evidence as an opaque reference with a separate verifier. The owner must confirm supported payment methods, refunds, partial payments and reconciliation.
+- **BR-06 Application progression.** Secure post-payment steps require a paid eligible invoice for the same case and customer. On reversal or refund below the threshold, pause new customer submissions and route existing submissions for review.
+- **BR-07 Landlord decision.** Staff record a decision from the landlord with source and timestamp. The application record never treats a match or verified payment as rental approval.
+- **BR-08 Verification.** Verification information must be legitimate. Prefer an authorized provider for sensitive identity or income evidence and store minimal status and references. See [data classification](../security/DATA-CLASSIFICATION.md).
+- **BR-09 No suitable opportunity.** No service charge is issued before a potential match and agreed terms. The owner must confirm terms for a match that becomes unavailable, dispute resolution and refund handling. See [payment workflow](../workflows/QUOTATIONS-AND-PAYMENTS.md).

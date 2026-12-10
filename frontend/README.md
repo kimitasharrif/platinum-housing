@@ -1,6 +1,6 @@
 # Platinum Housing Solutions
 
-Phase 01 is a static, single-page Vite demo for a US housing search and rental matching service. The inquiry form validates sample entries in the browser. Its submit handler sends and stores no applicant data.
+The public Vite homepage runs in demo mode by default. The R1 increment adds a configuration-gated live screening path and protected administration. See the [local Supabase setup](../docs/operations/SUPABASE-SETUP.md), [environment variables](../docs/operations/ENVIRONMENT-VARIABLES.md), and [verification tracker](../docs/releases/IMPLEMENTATION-TRACKER.md).
 
 ## Local development
 
@@ -11,13 +11,14 @@ npm ci
 npm run dev
 npm run lint
 npm exec -- tsc -b
+npm run test
 npm run build
 npm run preview
 ```
 
 ## Vercel
 
-Import the project with the Vite framework preset. Set Root Directory to `frontend` when importing from the parent project, the Build Command to `npm run build`, and the Output Directory to `dist`. Use Node.js 24, the major version used locally. The demo uses same-page section anchors, so deployment requires no routing rewrite, environment variable, or server runtime.
+Import with Vite, root `frontend`, build command `npm run build`, output `dist`, and Node.js 24. The tracked Vercel rewrite supports direct `/admin/*` links. The public demo requires no environment variables. Hosted Auth and live screening require the approved settings in the [deployment guide](../docs/operations/VERCEL-DEPLOYMENT.md).
 
 ## Client launch details
 
