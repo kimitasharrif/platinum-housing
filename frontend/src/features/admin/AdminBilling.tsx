@@ -1,0 +1,125 @@
+import { useState } from 'react'
+import type { ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { Button } from '../../components/ui/Button'
+import type { Json } from '../../types/database.types'
+import { useAdminAuth } from './admin-auth-context'
+import { runReleaseCommand, useAdminQuery, useReleasePage, uuidPattern } from './admin-data'
+import type { Page } from './admin-data'
+import { dateTime, dollars, formText, usdCents } from './admin-format'
+import { Field, ReleasePager } from './AdminReleaseUi'
+import { Badge, CommandDialog, DataTable, LoadState, PageHeading, Panel, RecordLink } from './AdminUi'
+
+type Quote = { id: string; case_id: string; case_reference: string; opportunity: string; status: string; version: number; total_cents: number; expires_at: string | null; eligible: boolean }
+type Invoice = { id: string; case_id: string; invoice_number: string; status: string; total_cents: number; verified_cents: number; issued_at: string; manual_method: string }
+type Payment = { id: string; invoice_id: string; invoice_number: string; evidence_ref: string; amount_cents: number; received_at: string; status: string; recorded_by_you: boolean }
+type Service = { id: string; code: string; label: string; kind: string; unit_cents: number; active: boolean; updated_at: string }
+type Edit = { title: string; action: string; id: string | null; content: ReactNode; payload: (form: FormData) => Json }
+
+export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments' | 'catalog' }) {
+  const { access } = useAdminAuth()
+  const [params] = useSearchParams()
+  const linkedCase = params.get('case') ?? ''
+  const linkedMatch = params.get('match') ?? ''
+  const linkedInvoice = params.get('invoice') ?? ''
+  const selectedMatch = uuidPattern.test(linkedCase) && uuidPattern.test(linkedMatch)
+  const page = useReleasePage()
+  const [edit, setEdit] = useState<Edit | null>(null)
+  const id = kind === 'payments' ? linkedInvoice : linkedCase
+  const query = useAdminQuery<Page<Quote | Invoice | Payment | Service>, 'billing_list'>('billing_list', {
+    p_kind: kind, p_id: uuidPattern.test(id) ? id : undefined, p_after: page.after,
+  })
+  const catalog = useAdminQuery<Page<Service>, 'billing_list'>('billing_list', { p_kind: 'catalog', p_limit: 50 }, kind === 'quotes' && selectedMatch)
+  const canRecord = access?.permissions.includes('payments.record')
+  const canReview = access?.permissions.includes('payments.verify')
+  const rows = query.data?.items ?? []
+  const title = { quotes: 'Quotations', invoices: 'Invoices', payments: 'Payments', catalog: 'Service catalog' }[kind]
+  function draft() {
+    const services = catalog.data?.items.filter((item) => item.active) ?? []
+    setEdit({ title: 'Create draft quotation', action: 'quote.draft', id: null,
+      payload: (f) => ({ caseId: linkedCase, matchId: linkedMatch, serviceIds: [formText(f, 'base'), ...f.getAll('addon').map(String)] }),
+      content: <>
+        <Field label="Base service"><select name="base" className="admin-input" defaultValue="" required><option value="">Select one service</option>
+          {services.filter((item) => item.kind === 'base').map((item) => <option key={item.id} value={item.id}>{item.label} · {dollars(item.unit_cents)}</option>)}
+        </select></Field>
+        <fieldset><legend className="mb-2 text-sm font-semibold text-navy">Additional services</legend>
+          {services.filter((item) => item.kind === 'addon').map((item) => <label key={item.id} className="flex gap-2 py-1 text-sm">
+            <input name="addon" type="checkbox" value={item.id} />{item.label} · {dollars(item.unit_cents)}
+          </label>)}
+        </fieldset>
+      </>,
+    })
+  }
+  function record(invoice: Invoice) {
+    setEdit({ title: 'Record manual payment', action: 'payment.record', id: invoice.id,
+      payload: (f) => ({ amountCents: usdCents(formText(f, 'amount')), evidenceRef: formText(f, 'reference'), receivedAt: new Date(formText(f, 'date')).toISOString() }),
+      content: <>
+        <p className="text-sm text-muted">Invoice {invoice.invoice_number} · Remaining {dollars(invoice.total_cents - invoice.verified_cents)}</p>
+        <Field label="Payment amount in USD"><input name="amount" type="number" step=".01" min=".01" max={(invoice.total_cents - invoice.verified_cents) / 100} className="admin-input" required /></Field>
+        <Field label="Receipt reference"><input name="reference" className="admin-input" pattern="[A-Za-z0-9._\-]{3,100}" required /></Field>
+        <Field label="Received at"><input name="date" type="datetime-local" step="1" className="admin-input" required /></Field>
+      </>,
+    })
+  }
+  function review(row: Payment, decision: string) {
+    setEdit({ title: { verified: 'Verify payment', rejected: 'Reject payment', reversed: 'Reverse payment' }[decision] ?? 'Review payment',
+      action: 'payment.review', id: row.id, payload: (f) => ({ decision, expectedStatus: row.status, reason: formText(f, 'reason') }),
+      content: <Field label="Review reason"><textarea name="reason" className="admin-input" maxLength={300} required /></Field>,
+    })
+  }
+  return <>
+    <PageHeading title={title}>
+      {kind === 'quotes' && selectedMatch && <Button variant="navy" disabled={!catalog.data?.items.length} onClick={draft}>Create draft</Button>}
+    </PageHeading>
+    {kind === 'quotes' && !selectedMatch && <p className="mb-4 text-sm">Start a new quotation from a current <RecordLink to="/admin/matches">verified housing match</RecordLink>.</p>}
+    <LoadState busy={query.busy} error={query.error} retry={query.reload} />
+    {query.data && <Panel>
+      {kind === 'quotes' && <DataTable items={rows as Quote[]} identify={(row) => row.id} empty="No quotations found." columns={[
+        { label: 'Case', cell: (row) => <RecordLink to={'/admin/cases/' + row.case_id}>{row.case_reference}</RecordLink> },
+        { label: 'Opportunity', cell: (row) => row.opportunity },
+        { label: 'Status', cell: (row) => <Badge status={row.status} /> },
+        { label: 'Total', cell: (row) => row.status === 'draft' ? 'Set on publication' : dollars(row.total_cents) },
+        { label: 'Expires', cell: (row) => row.expires_at ? dateTime(row.expires_at) : '—' },
+        { label: 'Actions', cell: (row) => (row.status === 'published' || row.status === 'draft' && row.eligible) && <Button variant="text" onClick={() => {
+          const publish = row.status === 'draft'
+          setEdit({ title: publish ? 'Publish quotation' : 'Supersede quotation', action: publish ? 'quote.publish' : 'quote.supersede',
+            id: row.id, payload: () => ({ expectedVersion: row.version }),
+            content: <p className="text-sm">{publish ? 'Publish with the current catalog prices and approved service terms.' : 'Withdraw this offer from customer acceptance.'}</p> })
+        }}>{row.status === 'draft' ? 'Publish' : 'Supersede'}</Button> },
+      ]} />}
+      {kind === 'invoices' && <DataTable items={rows as Invoice[]} identify={(row) => row.id} empty="No invoices found." columns={[
+        { label: 'Invoice', cell: (row) => row.invoice_number }, { label: 'Issued', cell: (row) => dateTime(row.issued_at) },
+        { label: 'Status', cell: (row) => <Badge status={row.status} /> }, { label: 'Total', cell: (row) => dollars(row.total_cents) },
+        { label: 'Verified payments', cell: (row) => dollars(row.verified_cents) },
+        { label: 'Actions', cell: (row) => <div className="flex flex-wrap gap-2">
+          {(canRecord || canReview) && <RecordLink to={'/admin/payments?invoice=' + row.id}>Payments</RecordLink>}
+          {canRecord && row.verified_cents < row.total_cents && <Button variant="text" onClick={() => record(row)}>Record payment</Button>}
+        </div> },
+      ]} />}
+      {kind === 'payments' && <DataTable items={rows as Payment[]} identify={(row) => row.id} empty="No payments found." columns={[
+        { label: 'Invoice', cell: (row) => row.invoice_number }, { label: 'Receipt', cell: (row) => row.evidence_ref },
+        { label: 'Amount', cell: (row) => dollars(row.amount_cents) }, { label: 'Received', cell: (row) => dateTime(row.received_at) },
+        { label: 'Status', cell: (row) => <Badge status={row.status} /> },
+        { label: 'Actions', cell: (row) => canReview && !row.recorded_by_you && <div className="flex flex-wrap gap-2">
+          {row.status === 'pending' && <><Button variant="text" onClick={() => review(row, 'verified')}>Verify</Button>
+            <Button variant="text" onClick={() => review(row, 'rejected')}>Reject</Button></>}
+          {row.status === 'verified' && <Button variant="text" onClick={() => review(row, 'reversed')}>Reverse</Button>}
+        </div> },
+      ]} />}
+      {kind === 'catalog' && <DataTable items={rows as Service[]} identify={(row) => row.id} empty="No services found." columns={[
+        { label: 'Service', cell: (row) => row.label }, { label: 'Fee', cell: (row) => dollars(row.unit_cents) },
+        { label: 'Status', cell: (row) => <Badge status={row.active ? 'active' : 'inactive'} /> },
+        { label: 'Actions', cell: (row) => <Button variant="text" onClick={() => setEdit({ title: 'Edit service fee', action: 'catalog.update', id: row.id,
+          payload: (f) => ({ unitCents: usdCents(formText(f, 'rate')), active: f.has('active'), expectedUpdatedAt: row.updated_at }),
+          content: <>
+            <p className="text-sm">{row.label}</p><Field label="Fee in USD"><input name="rate" type="number" className="admin-input" min=".01" max="1000000" step=".01" defaultValue={row.unit_cents / 100} required /></Field>
+            <label className="flex gap-2 text-sm"><input name="active" type="checkbox" defaultChecked={row.active} />Available for future quotations</label>
+          </>,
+        })}>Edit</Button> },
+      ]} />}
+      <ReleasePager page={page} cursor={query.data.nextCursor} />
+    </Panel>}
+    {edit && <CommandDialog {...edit} run={runReleaseCommand} format={edit.payload} onClose={() => setEdit(null)}
+      onDone={() => { setEdit(null); page.reset(); query.reload() }}>{edit.content}</CommandDialog>}
+  </>
+}

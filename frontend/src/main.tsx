@@ -6,13 +6,13 @@ import "@fontsource/poppins/latin-500.css";
 import "@fontsource/poppins/latin-600.css";
 import "@fontsource/poppins/latin-700.css";
 import "./index.css";
-import App from "./App";
+import { RouterRoot } from "./RouterRoot";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("The application root is missing.");
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <RouterRoot />
   </StrictMode>,
 );

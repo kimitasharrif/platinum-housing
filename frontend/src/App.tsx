@@ -1,11 +1,15 @@
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { LazyMotion, domAnimation } from 'motion/react'
 import { AnnouncementBar } from './components/layout/AnnouncementBar'
 import { Footer } from './components/layout/Footer'
 import { Header } from './components/layout/Header'
 import { HomePage } from './features/home/HomePage'
-import { ScreeningDialog } from './features/screening/ScreeningDialog'
 import type { HousingType } from './data/housing'
+
+const ScreeningDialog = lazy(async () => {
+  const module = await import('./features/screening/ScreeningDialog')
+  return { default: module.ScreeningDialog }
+})
 
 export default function App() {
   const [inquiry, setInquiry] = useState<{ request: number; housingType?: HousingType } | null>(null)
@@ -30,7 +34,9 @@ export default function App() {
       <Header onScreen={openScreening} />
       <HomePage onScreen={openScreening} />
       <Footer onScreen={openScreening} />
-      {inquiry && <ScreeningDialog key={inquiry.request} selected={inquiry.housingType} onClose={closeScreening} />}
+      {inquiry && <Suspense fallback={<p className="sr-only" role="status">Loading screening form…</p>}>
+        <ScreeningDialog key={inquiry.request} selected={inquiry.housingType} onClose={closeScreening} />
+      </Suspense>}
     </LazyMotion>
   )
 }

@@ -1,0 +1,42 @@
+import { createClient } from '@supabase/supabase-js'
+import type { Database } from '../types/database.types'
+
+const env = import.meta.env
+const url = env.VITE_SUPABASE_URL?.trim() ?? ''
+const publishableKey = env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() ?? ''
+
+function safeSupabaseOrigin(input: string) {
+  try {
+    const address = new URL(input)
+    return address.href === address.origin + '/' &&
+      (address.protocol === 'https:' || (address.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(address.hostname)))
+  } catch {
+    return false
+  }
+}
+
+export const supabase = safeSupabaseOrigin(url) && /^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey)
+  ? createClient<Database>(url, publishableKey, {
+    auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  })
+  : null
+
+const siteKey = env.VITE_CAPTCHA_SITE_KEY?.trim() ?? ''
+const noticeVersion = env.VITE_SCREENING_NOTICE_VERSION?.trim() ?? ''
+const privacyUrl = env.VITE_SCREENING_PRIVACY_URL?.trim() ?? ''
+
+function usablePrivacyUrl(input: string) {
+  try {
+    if (input.startsWith('/') && !input.startsWith('//') && !input.includes('\\')) return true
+    const parsed = new URL(input)
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password
+  } catch {
+    return false
+  }
+}
+
+export const screeningConfig = {
+  requested: env.VITE_SCREENING_LIVE === 'true',
+  live: env.VITE_SCREENING_LIVE === 'true' && Boolean(supabase && siteKey && /^[A-Za-z0-9._-]{1,64}$/.test(noticeVersion) && usablePrivacyUrl(privacyUrl)),
+  siteKey, noticeVersion, privacyUrl,
+}

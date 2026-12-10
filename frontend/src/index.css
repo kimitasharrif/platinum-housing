@@ -1,5 +1,21 @@
 @import "tailwindcss";
 
+@layer components {
+  .admin-input {
+    @apply block min-h-11 w-full min-w-0 rounded-panel border border-[#8390a0] bg-white px-3 py-2.5 text-sm leading-normal text-ink;
+  }
+
+  .admin-summary {
+    @apply flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-panel border border-line bg-white px-3 text-sm font-semibold text-navy hover:bg-cream;
+  }
+
+  .admin-summary::-webkit-details-marker { display: none; }
+
+  .admin-popover {
+    @apply absolute right-0 z-30 mt-2 rounded-photo border border-line bg-white p-4 shadow-lg;
+  }
+}
+
 @theme {
   --color-navy: #0b1f3b;
   --color-deep-navy: #071426;

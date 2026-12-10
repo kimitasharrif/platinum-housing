@@ -1,0 +1,32 @@
+# Changelog
+
+## Unreleased
+
+### Added
+
+- Repository engineering instructions and product, architecture, workflow, security, design, operations, release, and test documentation.
+- Weighted requirements tracker, dependency-ordered milestones, and a proposed relational database and API contract.
+- Local Supabase configuration, database migrations, permission-scoped staff operations, intake Edge Function, and automated tests for the R1-M02–M06 increment.
+- Administrator sign-in, TOTP MFA, recovery, a scoped dashboard, screening review, and customer and housing case administration.
+- Read-only Supabase catalog preflight for reconciling hosted application objects with migration history before deployment.
+- Local R1-M07–M09 workflows for property verification and matching, quotation and invoice snapshots, independent manual payment review, and the invitation-based customer portal with in-app billing notices.
+- Separate landlord verification, supervised invitation preparation and a restricted audit history viewer.
+
+### Changed
+
+- Root README now links to the audited demo and the two-release delivery plan.
+- The existing screening dialog supports the approved screening questions and a configuration-gated live path. Demo deployments still validate sample data locally.
+- Recorded the production database baseline on December 10, 2026. All four R1-M02–M06 migration versions are present. The hosted public catalog prices and anonymous staff endpoint rejection were verified.
+
+### Fixed
+
+- Payment reversals retain the original verifier and review evidence. Approved billing policy versions reject conflicting content. Claimed invitations are rejected on reuse.
+- Form fields have explicit labels. Customer detail requests reject out-of-scope records before composing their projections. Billing and portal queries avoid JIT compilation overhead under the existing statement timeout.
+- MFA-verified finance officers open their payment workspace with their existing permissions.
+- Local desktop and mobile acceptance covers the screening-to-settlement workflow, cross-customer access denial, and portal password recovery.
+
+### Security
+
+- Specified role isolation, staff MFA, restricted verification, and data-handling gates for future releases.
+
+The homepage demo predates this changelog. Release versions and tags require verified release evidence. See [release strategy](docs/releases/RELEASE-STRATEGY.md).
