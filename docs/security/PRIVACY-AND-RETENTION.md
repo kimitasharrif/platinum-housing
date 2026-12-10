@@ -2,7 +2,7 @@
 
 Owner and appropriate privacy/legal reviewers must approve notice text, purposes, consent/acknowledgement distinctions, customer rights process, service territories, document handling and retention before live intake. Assess applicable tenant-screening, housing, consumer, payments and privacy requirements with qualified review. The durations below are design proposals. [FTC guide to protecting personal information](https://www.ftc.gov/business-guidance/resources/protecting-personal-information-guide-business)
 
-The website draft at `/privacy-policy` is version `1.0.0`. Before publication as an effective notice, approve the wording, privacy contact, retention schedule and rights-request process. Record the approval and effective date, update the draft page, and verify the notice URL on Vercel. Use `1.0.0` for both `VITE_SCREENING_NOTICE_VERSION` and `PHS_PRIVACY_NOTICE_VERSION` when that exact version is approved. Keep live screening disabled through the hosted security checks.
+The [published review draft](https://platinum-housing-solutions.vercel.app/privacy-policy) is version `1.0.0` and carries a noindex header. Before publication as an effective notice, approve the wording, privacy contact, retention schedule and rights-request process. Record the approval and effective date, update the draft page, and verify the notice URL on Vercel. Use `1.0.0` for both `VITE_SCREENING_NOTICE_VERSION` and `PHS_PRIVACY_NOTICE_VERSION` when that exact version is approved. Keep live screening disabled through the hosted security checks.
 
 | Code | Class and proposed schedule |
 | --- | --- |

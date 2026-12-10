@@ -4,7 +4,7 @@
 
 ### Added
 
-- Draft privacy policy version `1.0.0` at `/privacy-policy`, with a footer link and screening acknowledgement tests.
+- Published privacy policy draft version `1.0.0` at `/privacy-policy` for owner review with indexing disabled. Verified direct navigation, refresh and footer links on desktop and mobile.
 
 - Repository engineering instructions and product, architecture, workflow, security, design, operations, release, and test documentation.
 - Weighted requirements tracker, dependency-ordered milestones, and a proposed relational database and API contract.
