@@ -3,6 +3,21 @@ import { test } from 'node:test'
 import { authStage, protectedDestination, staffHome } from '../src/features/admin/auth-state.ts'
 import { normalizePhone, parseMoney, readScreening } from '../src/features/screening/screening.validation.ts'
 
+test('screening transmits notice 1.0.0 only with an explicit acknowledgement', () => {
+  const form = new FormData()
+  for (const [key, value] of Object.entries({
+    firstName: 'Local', lastName: 'Tester', email: 'tester@example.test', preference: 'email',
+    priorEvictions: 'no', verifiableIncome: 'yes', budgetCents: '1250', bedrooms: '1',
+    cityOrArea: 'Sample City', moveTimeframe: '30_days', fundsStatus: 'yes',
+  })) form.set(key, value)
+  assert.ok(readScreening(form, '1.0.0', true).errors.privacyAcknowledged)
+  form.set('privacyAcknowledged', 'on')
+  const { payload, errors } = readScreening(form, '1.0.0', true)
+  assert.deepEqual(errors, {})
+  assert.equal(payload.noticeVersion, '1.0.0')
+  assert.equal(payload.privacyAcknowledged, true)
+})
+
 const staff = { staff: true, aal: 'aal2', permissions: ['dashboard.read'], displayName: 'Fixture' }
 
 test('auth distinguishes configuration, initialization, MFA, staff grants and failures', () => {

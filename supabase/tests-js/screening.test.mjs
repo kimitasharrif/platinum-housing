@@ -39,6 +39,21 @@ test('rejects malformed money, unsupported fields, stale consent and invalid dat
   assert.ok(parseScreening({ ...input, prohibitedField: true }, 'fixture-1', '2026-12-01').errors.form)
 })
 
+test('accepts notice 1.0.0 and rejects stale or unacknowledged notices before processing', async () => {
+  let persisted = 0
+  const handler = fixture({ noticeVersion: '1.0.0', persist: async (payload) => {
+    assert.equal(payload.noticeVersion, '1.0.0')
+    assert.equal(payload.privacyAcknowledged, true)
+    persisted++
+    return result
+  } })
+  assert.equal((await handler(request({ ...input, noticeVersion: '0.9.0' }))).status, 422)
+  assert.equal((await handler(request({ ...input, noticeVersion: '1.0.0', privacyAcknowledged: false }))).status, 422)
+  assert.equal(persisted, 0)
+  assert.equal((await handler(request({ ...input, noticeVersion: '1.0.0' }))).status, 201)
+  assert.equal(persisted, 1)
+})
+
 test('enforces exact origin and allows the declared preflight', async () => {
   const handler = fixture()
   assert.equal((await handler(request(input, { headers: { Origin: 'https://example.test' } }))).status, 403)
@@ -57,6 +72,41 @@ test('applies rate checks and CAPTCHA before persistence', async () => {
   const denied = async () => { assert.fail('must not persist') }
   assert.equal((await fixture({ consumeRate: async () => false, verifyCaptcha: denied, persist: denied })(request())).status, 429)
   assert.equal((await fixture({ verifyCaptcha: async () => false, persist: denied })(request())).status, 422)
+})
+
+test('a closed screening endpoint allows preflight and never processes a submission', async () => {
+  const denied = async () => { assert.fail('closed intake must not process data') }
+  const handler = fixture({ accepting: false, consumeRate: denied, verifyCaptcha: denied, persist: denied })
+  const preflight = await handler(new Request('http://localhost/submit-screening', { method: 'OPTIONS', headers: { Origin: origin } }))
+  assert.equal(preflight.status, 204)
+  assert.equal((await handler(request())).status, 503)
+})
+
+test('requires a valid address in the configured gateway header and ignores alternatives', async () => {
+  const denied = async () => { assert.fail('untrusted source must not reach dependencies') }
+  const handler = fixture({ sourceHeader: 'cf-connecting-ip', consumeRate: denied, verifyCaptcha: denied, persist: denied })
+  for (const address of [undefined, '999.1.1.1', '192.0.2.1, 192.0.2.2', ':::', '::', 'fe80::1%eth0']) {
+    const headers = { 'X-Forwarded-For': '192.0.2.99' }
+    if (address !== undefined) headers['CF-Connecting-IP'] = address
+    const response = await handler(request(input, { headers }))
+    assert.equal(response.status, 503)
+    assert.ok(!(await response.text()).includes('192.0.2.99'))
+  }
+})
+
+test('equivalent IPv4 and IPv6 addresses share a hashed rate bucket', async () => {
+  const seen = []
+  const handler = fixture({
+    sourceHeader: 'cf-connecting-ip',
+    consumeRate: async (source) => { seen.push(source); return false },
+  })
+  for (const address of ['192.0.2.1', '::ffff:192.0.2.1', '2001:0DB8:0000:0:0:0:0:1', '2001:db8::1']) {
+    assert.equal((await handler(request(input, { headers: { 'CF-Connecting-IP': address } }))).status, 429)
+  }
+  assert.match(seen[0], /^[a-f0-9]{64}$/)
+  assert.equal(seen[0], seen[1])
+  assert.equal(seen[2], seen[3])
+  assert.notEqual(seen[0], seen[2])
 })
 
 test('returns only a confirmed receipt and a correlation ID with stable retry hashes', async () => {

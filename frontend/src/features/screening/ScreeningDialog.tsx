@@ -38,14 +38,13 @@ export function ScreeningDialog({ selected, onClose }: { selected?: HousingType;
   const [errors, setErrors] = useState<ScreeningErrors>({})
   const [feedback, setFeedback] = useState('')
   const [pending, setPending] = useState(false)
-  const [receipt, setReceipt] = useState<{ reference?: string } | null>(null)
+  const [reference, setReference] = useState<string | null>(null)
   const [token, setToken] = useState('')
   const [widget, setWidget] = useState(0)
   const [widgetFailed, setWidgetFailed] = useState(false)
   const [preference, setPreference] = useState('email')
   const errorCount = Object.keys(errors).length
   const live = screeningConfig.live
-  const unavailable = screeningConfig.requested && !live
   const onCaptchaError = useCallback(() => { setToken(''); setWidgetFailed(true) }, [])
 
   useEffect(() => {
@@ -54,23 +53,22 @@ export function ScreeningDialog({ selected, onClose }: { selected?: HousingType;
   }, [])
 
   useEffect(() => {
-    if (receipt) {
+    if (reference) {
       dialog.current?.scrollTo(0, 0)
       title.current?.focus()
     } else if (errorCount || feedback) {
       summary.current?.focus()
     }
-  }, [receipt, errors, errorCount, feedback])
+  }, [reference, errors, errorCount, feedback])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (inFlight.current || unavailable) return
+    if (inFlight.current || !live) return
     const form = event.currentTarget
-    const next = readScreening(new FormData(form), screeningConfig.noticeVersion, live)
+    const next = readScreening(new FormData(form), screeningConfig.noticeVersion, true)
     setFeedback('')
     setErrors(next.errors)
     if (Object.keys(next.errors).length) return
-    if (!live) { form.reset(); setReceipt({}); return }
     if (!token) { setFeedback('Complete the security check before submitting.'); return }
     const serialized = JSON.stringify(next.payload)
     const key = retry.current?.serialized === serialized ? retry.current.key : crypto.randomUUID()
@@ -81,7 +79,7 @@ export function ScreeningDialog({ selected, onClose }: { selected?: HousingType;
       const reference = await submitScreening(next.payload, token, key)
       retry.current = null
       form.reset()
-      setReceipt({ reference })
+      setReference(reference)
     } catch (error) {
       if (error instanceof ScreeningError) {
         setErrors(error.fields)
@@ -112,15 +110,15 @@ export function ScreeningDialog({ selected, onClose }: { selected?: HousingType;
         <button className="menu-toggle absolute top-3 right-3 sm:top-5 sm:right-5" type="button" aria-label="Close inquiry" onClick={dismiss} disabled={pending}>
           <X size={21} aria-hidden="true" />
         </button>
-        {receipt ? (
+        {reference ? (
           <div className="py-7 text-center sm:px-8">
             <CircleCheck className="mx-auto mb-4 size-12 text-navy" aria-hidden="true" />
-            <h2 ref={title} id="inquiry-title" tabIndex={-1} className="section-title">{receipt.reference ? 'Request received' : 'Demo complete'}</h2>
+            <h2 ref={title} id="inquiry-title" tabIndex={-1} className="section-title">Request received</h2>
             <p id="inquiry-description" className="section-copy mt-4">
-              {receipt.reference ? <>Your reference is <strong>{receipt.reference}</strong>. The team will review your request and contact you about next steps.</>
-                : 'Your entries passed local validation. No information was sent or saved, and no actual screening request was submitted.'}
+              Your reference is <strong>{reference}</strong>. Our team will review your answers and contact you about next steps using your preferred contact method.
             </p>
-            <Button className="mt-6" variant="navy" onClick={dismiss}>Done</Button>
+            <p className="mt-3 text-sm text-muted">There is no upfront service payment for screening.</p>
+            <Button className="mt-6" variant="navy" onClick={dismiss}>Return to homepage</Button>
           </div>
         ) : (
           <>
@@ -128,12 +126,12 @@ export function ScreeningDialog({ selected, onClose }: { selected?: HousingType;
             <p id="inquiry-description" className="mt-2 text-sm leading-relaxed text-muted">Tell us about your housing needs. Initial screening involves a manual review and no upfront service payment.</p>
             {!live && <div className="my-5 flex items-start gap-3 rounded-panel border border-gold/50 bg-cream p-3.5 text-xs leading-relaxed text-ink sm:text-sm">
               <Info className="mt-0.5 size-4 shrink-0 text-bronze" aria-hidden="true" />
-              <p>{unavailable ? 'Live screening is temporarily unavailable.' : <><strong>Demo mode.</strong> Use sample details only. This form validates entries in your browser without submitting a screening request.</>}</p>
+              <p role="status">Online screening is temporarily unavailable. Please try again shortly.</p>
             </div>}
             {(errorCount > 0 || feedback) && <div ref={summary} tabIndex={-1} role="alert" className="my-4 rounded-panel border border-error/40 bg-red-50 p-3 text-sm font-semibold text-error">
               {feedback || 'Please correct the highlighted fields below.'}
             </div>}
-            {!unavailable && <form noValidate autoComplete="off" onSubmit={submit} className="mt-5">
+            {live && <form noValidate autoComplete="off" onSubmit={submit} className="mt-5">
               <fieldset disabled={pending} className="grid gap-4 sm:grid-cols-2">
                 <Field name="firstName" label="First name" errors={errors}>{(p) => <input {...p} maxLength={80} autoComplete="given-name" />}</Field>
                 <Field name="lastName" label="Last name" errors={errors}>{(p) => <input {...p} maxLength={80} autoComplete="family-name" />}</Field>
@@ -151,7 +149,7 @@ export function ScreeningDialog({ selected, onClose }: { selected?: HousingType;
                 <Field name="fundsStatus" label="Do you have funds for the deposit and move-in costs?" errors={errors}>{(p) => <select {...p}>{yesNo}<option value="partial">Partially</option></select>}</Field>
                 <Field name="housingType" label="Preferred housing type" errors={errors} optional>{(p) => <select {...p} defaultValue={selected ?? ''}><option value="">Select a housing type</option>{housing.map(({ id, feeLabel }) => <option key={id} value={id}>{feeLabel}</option>)}<option value="other">Other</option></select>}</Field>
                 <Field name="notes" label="Additional information" errors={errors} optional full>{(p) => <textarea {...p} rows={2} maxLength={800} placeholder="Keep this brief and leave out identity numbers and financial documents." />}</Field>
-                {live && <div className="sm:col-span-2">
+                <div className="sm:col-span-2">
                   <label className="flex items-start gap-3 text-sm">
                     <input name="privacyAcknowledged" type="checkbox" required aria-invalid={Boolean(errors.privacyAcknowledged)}
                       aria-describedby={errors.privacyAcknowledged ? 'privacy-error' : undefined} className="mt-1 min-h-0! w-4! p-0!" />
@@ -162,9 +160,9 @@ export function ScreeningDialog({ selected, onClose }: { selected?: HousingType;
                     <Turnstile key={widget} siteKey={screeningConfig.siteKey} onToken={setToken} onError={onCaptchaError} />
                     {widgetFailed && <Button variant="text" onClick={() => { setWidgetFailed(false); setWidget((current) => current + 1) }}>Reload security check</Button>}
                   </div>
-                </div>}
+                </div>
                 <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-                  <Button variant="navy" type="submit" arrow>{pending ? 'Submitting…' : live ? 'Submit screening request' : 'Validate Demo Inquiry'}</Button>
+                  <Button variant="navy" type="submit" arrow>{pending ? 'Submitting…' : 'Submit screening request'}</Button>
                   <Button variant="text" onClick={dismiss}>Cancel</Button>
                 </div>
               </fieldset>

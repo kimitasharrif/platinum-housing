@@ -1,10 +1,12 @@
 import { keyPattern, parseScreening } from './validation.ts'
+import { readClientIp } from './client-ip.ts'
 
 type Receipt = { reference: string; status: 'submitted' }
 type Dependencies = {
   origins: ReadonlySet<string>
   noticeVersion: string
   sourceHeader?: string
+  accepting?: boolean
   hmacKey: string
   consumeRate: (source: string, contact: string) => Promise<boolean>
   verifyCaptcha: (token: string) => Promise<boolean>
@@ -69,6 +71,9 @@ export function createHandler(deps: Dependencies) {
       headers.set('Allow', 'POST, OPTIONS')
       return fail(405, 'METHOD_NOT_ALLOWED', 'Use POST to submit a request.')
     }
+    if (deps.accepting === false) {
+      return fail(503, 'DEPENDENCY_UNAVAILABLE', 'Online screening is temporarily unavailable. Please try again shortly.')
+    }
     const key = request.headers.get('Idempotency-Key') ?? ''
     if (!keyPattern.test(key) || !/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type') ?? '')) {
       return fail(400, 'BAD_REQUEST', 'The inquiry could not be read.')
@@ -84,8 +89,8 @@ export function createHandler(deps: Dependencies) {
     if (!parsed.payload) return fail(422, 'VALIDATION_FAILED', 'Check the highlighted fields.', parsed.errors)
 
     try {
-      const candidate = deps.sourceHeader ? request.headers.get(deps.sourceHeader)?.trim() : null
-      const source = candidate && /^[0-9a-f.:]{3,45}$/i.test(candidate) ? candidate : 'unattributed'
+      const source = deps.sourceHeader ? readClientIp(request.headers, deps.sourceHeader) : 'unattributed'
+      if (!source) return fail(503, 'DEPENDENCY_UNAVAILABLE', 'Online screening is temporarily unavailable. Please try again shortly.')
       const [sourceHash, contactHash] = await Promise.all([hash('source', source), hash('destination', parsed.destination)])
       if (!await deps.consumeRate(sourceHash, contactHash)) {
         headers.set('Retry-After', '3600')

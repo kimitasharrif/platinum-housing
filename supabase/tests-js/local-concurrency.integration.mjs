@@ -57,7 +57,7 @@ test('the public handler validates an intake and receives a real database receip
     }),
   })
   const response = await handler(new Request(origin + '/submit-screening', {
-    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID(), 'X-Synthetic-Source': '192.0.2.20' },
     body: JSON.stringify({ firstName: 'Synthetic', lastName: 'Handler Test', email: randomUUID() + '@example.test',
       preference: 'email', priorEvictions: false, verifiableIncome: true, budgetCents: 120000, bedrooms: 1,
       cityOrArea: 'Example City', moveTimeframe: '30_days', fundsStatus: 'yes', noticeVersion: 'integration-fixture',

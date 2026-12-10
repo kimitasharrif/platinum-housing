@@ -1,6 +1,6 @@
 # Platinum Housing Solutions
 
-The public Vite homepage runs in demo mode by default. The R1 increment adds a configuration-gated live screening path and protected administration. See the [local Supabase setup](../docs/operations/SUPABASE-SETUP.md), [environment variables](../docs/operations/ENVIRONMENT-VARIABLES.md), and [verification tracker](../docs/releases/IMPLEMENTATION-TRACKER.md).
+The public Vite homepage is available by default. Screening is closed until its browser and Edge settings are enabled. See the [local Supabase setup](../docs/operations/SUPABASE-SETUP.md), [environment variables](../docs/operations/ENVIRONMENT-VARIABLES.md), and [verification tracker](../docs/releases/IMPLEMENTATION-TRACKER.md).
 
 ## Local development
 
@@ -18,7 +18,7 @@ npm run preview
 
 ## Vercel
 
-Import with Vite, root `frontend`, build command `npm run build`, output `dist`, and Node.js 24. The tracked Vercel rewrite supports direct `/admin/*` links. The public demo requires no environment variables. Hosted Auth and live screening require the approved settings in the [deployment guide](../docs/operations/VERCEL-DEPLOYMENT.md).
+Import with Vite, root `frontend`, build command `npm run build`, output `dist`, and Node.js 24. The tracked Vercel rewrites support direct privacy, administration and portal links. Hosted Auth and live screening require the approved settings in the [deployment guide](../docs/operations/VERCEL-DEPLOYMENT.md).
 
 ## Client launch details
 

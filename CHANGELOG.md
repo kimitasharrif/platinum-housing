@@ -4,6 +4,8 @@
 
 ### Added
 
+- Draft privacy policy version `1.0.0` at `/privacy-policy`, with a footer link and screening acknowledgement tests.
+
 - Repository engineering instructions and product, architecture, workflow, security, design, operations, release, and test documentation.
 - Weighted requirements tracker, dependency-ordered milestones, and a proposed relational database and API contract.
 - Local Supabase configuration, database migrations, permission-scoped staff operations, intake Edge Function, and automated tests for the R1-M02–M06 increment.
@@ -15,7 +17,8 @@
 ### Changed
 
 - Root README now links to the audited demo and the two-release delivery plan.
-- The existing screening dialog supports the approved screening questions and a configuration-gated live path. Demo deployments still validate sample data locally.
+- Public screening displays an availability message while closed and shows a screening reference only after the backend confirms persistence. The receipt explains manual review and that no upfront payment is required.
+- Confirmed that production carries all seven Release 1 migration versions. Deployed `submit-screening` with intake closed and verified approved-origin CORS and the closed response.
 - Recorded the production database baseline on December 10, 2026. All four R1-M02–M06 migration versions are present. The hosted public catalog prices and anonymous staff endpoint rejection were verified.
 
 ### Fixed
@@ -28,5 +31,6 @@
 ### Security
 
 - Specified role isolation, staff MFA, restricted verification, and data-handling gates for future releases.
+- Screening now requires a valid client address from the configured gateway header. It canonicalizes the address before applying keyed rate limits and rejects missing or invalid values before calling backend dependencies. Hosted gateway attribution remains an activation gate.
 
 The homepage demo predates this changelog. Release versions and tags require verified release evidence. See [release strategy](docs/releases/RELEASE-STRATEGY.md).

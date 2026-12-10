@@ -20,13 +20,14 @@ const sourceHeader = config('PHS_CLIENT_IP_HEADER')
 const hmacKey = config('PHS_RATE_HMAC_KEY')
 const noticeVersion = config('PHS_PRIVACY_NOTICE_VERSION')
 const captchaSecret = config('PHS_CAPTCHA_SECRET')
+const accepting = config('PHS_SCREENING_ACCEPTING') === 'true'
 
 const ready = url && serverKey && captchaSecret && hostnames.size > 0 && hmacKey.length >= 32 && allowedOrigins.size > 0
-  && /^[A-Za-z0-9._-]{1,64}$/.test(noticeVersion) && (!sourceHeader || /^[a-z0-9-]{3,40}$/.test(sourceHeader))
+  && /^[A-Za-z0-9._-]{1,64}$/.test(noticeVersion) && /^[a-z0-9-]{3,40}$/.test(sourceHeader)
 const client = ready ? createClient(url, serverKey, { auth: { persistSession: false, autoRefreshToken: false } }) : null
 
-const handler = client ? createHandler({
-  origins: allowedOrigins, noticeVersion, sourceHeader, hmacKey,
+const dependencies = client ? {
+  origins: allowedOrigins, noticeVersion, sourceHeader, hmacKey, accepting,
   async consumeRate(source, contact) {
     const { data, error } = await client.rpc('screening_rate_limit', { p_source: source, p_destination: contact })
     if (error || typeof data !== 'boolean') throw new Error('Rate check failed')
@@ -39,6 +40,10 @@ const handler = client ? createHandler({
     })
     if (!response.ok) throw new Error('Verification service unavailable')
     const data = await response.json()
+    if (Array.isArray(data['error-codes']) && data['error-codes'].some((code: string) =>
+      ['missing-input-secret', 'invalid-input-secret', 'sitekey-secret-mismatch', 'internal-error'].includes(code))) {
+      throw new Error('Verification service unavailable')
+    }
     return data.success === true && data.action === 'screening' && typeof data.hostname === 'string' && hostnames.has(data.hostname.toLowerCase())
   },
   async persist(payload, keyHash, digest, requestId) {
@@ -49,12 +54,13 @@ const handler = client ? createHandler({
     if (error || !data || typeof data.reference !== 'string' || data.status !== 'submitted') throw new Error('Submission not confirmed')
     return { reference: data.reference, status: 'submitted' }
   },
-}) : null
+} satisfies Parameters<typeof createHandler>[0] : null
+const handler = dependencies ? createHandler(dependencies) : null
 
 Deno.serve((request) => {
   if (handler) return handler(request)
   const headers = new Headers({ 'Cache-Control': 'no-store', 'Content-Type': 'application/json', Vary: 'Origin' })
   const origin = request.headers.get('Origin')
   if (origin && allowedOrigins.has(origin)) headers.set('Access-Control-Allow-Origin', origin)
-  return new Response(JSON.stringify({ error: { code: 'DEPENDENCY_UNAVAILABLE', message: 'Live screening is unavailable.' }, requestId: crypto.randomUUID() }), { status: 503, headers })
+  return new Response(JSON.stringify({ error: { code: 'DEPENDENCY_UNAVAILABLE', message: 'Online screening is temporarily unavailable. Please try again shortly.' }, requestId: crypto.randomUUID() }), { status: 503, headers })
 })

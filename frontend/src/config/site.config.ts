@@ -14,7 +14,7 @@ export const siteConfig: SiteConfig = {
   name: 'Platinum Housing Solutions',
   slogan: 'Your Next Home. Your Fresh Start.',
   contact: { social: [] },
-  policies: [],
+  policies: [{ label: 'Privacy policy', href: '/privacy-policy' }],
 }
 
 export const navigation = [

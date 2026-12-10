@@ -13,13 +13,15 @@ export class ScreeningError extends Error {
 }
 
 export async function submitScreening(payload: ScreeningPayload, captchaToken: string, key: string) {
-  if (!supabase) throw new ScreeningError('Live screening is unavailable.')
+  const unavailable = 'Online screening is temporarily unavailable. Please try again shortly.'
+  if (!supabase) throw new ScreeningError(unavailable)
   const { data, error } = await supabase.functions.invoke<{ data?: { reference: string; status: string } }>('submit-screening', {
     body: { ...payload, captchaToken },
     timeout: 12_000,
     headers: { 'Idempotency-Key': key },
   })
   if (error instanceof FunctionsHttpError) {
+    if (error.context.status === 503) throw new ScreeningError(unavailable)
     const body = await error.context.json().catch(() => null)
     if (typeof body?.error?.message === 'string') {
       throw new ScreeningError(body.error.message, body.error.fieldErrors ?? {}, body.error.code === 'IDEMPOTENCY_CONFLICT')

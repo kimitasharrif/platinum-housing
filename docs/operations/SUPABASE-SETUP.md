@@ -1,6 +1,6 @@
 # Supabase setup
 
-Managed project `pidxyvgyetusvseioupp` is the confirmed production environment. Its first four migration versions and catalog baseline were verified on December 10, 2026. The repository pins Supabase CLI v3.5.0 at the root and the browser SDK at 2.120.0 under `frontend`. [Verified baseline](DATABASE-MIGRATIONS.md)
+Managed project `pidxyvgyetusvseioupp` is the confirmed production environment. Its seven migration versions and the catalog baseline were verified on December 10, 2026. The repository pins Supabase CLI v3.5.0 at the root and the browser SDK at 2.120.0 under `frontend`. [Verified baseline](DATABASE-MIGRATIONS.md)
 
 ## R1-M02 local setup
 
@@ -43,7 +43,7 @@ Use a separate preview environment with synthetic data. Keep preview deployments
 
 ## Hosted screening configuration
 
-The read-only production function listing returned no deployed functions on December 10, 2026. Configure exact origins and CAPTCHA hostnames, the approved notice version, the Turnstile secret, and an independent random HMAC key of at least 32 characters. Identify `PHS_CLIENT_IP_HEADER` only after an approved hosted test establishes that the ingress overwrites an incoming value and observes distinct trusted sources. An unverified caller-supplied header grants no trusted attribution. The shared fallback bucket is useful for failing closed and does not satisfy hosted acceptance. Keep live screening off through this check and the hosted smoke test.
+`submit-screening` is deployed and active in production. The approved Vercel origin received HTTP 204 for preflight and POST returned HTTP 503 while intake was closed. Configure exact origins and CAPTCHA hostnames, the approved notice version, the Turnstile secret, and an independent random HMAC key of at least 32 characters. The owner configured `PHS_CLIENT_IP_HEADER=cf-connecting-ip`. Confirm ingress attribution for the exact hosted Functions endpoint before activation. Supabase documents the header for its Data API. The production Edge runtime rejects missing or invalid values before using the CAPTCHA, rate-limit or persistence dependencies. [Supabase Data API example](https://supabase.com/docs/guides/api/query-plans)
 
 Run in Git Bash from the repository root after deployment approval. The protected environment file holds `PHS_ALLOWED_ORIGINS`, `PHS_CAPTCHA_HOSTNAMES`, `PHS_PRIVACY_NOTICE_VERSION`, `PHS_CAPTCHA_SECRET`, `PHS_RATE_HMAC_KEY` and the verified `PHS_CLIENT_IP_HEADER`.
 
@@ -52,8 +52,10 @@ PHS_PRODUCTION_REF=pidxyvgyetusvseioupp
 read -r -p 'Protected Edge environment file: ' PHS_EDGE_ENV_PATH
 test -r "$PHS_EDGE_ENV_PATH" &&
   npm run supabase -- secrets set --env-file "$PHS_EDGE_ENV_PATH" --remote="$PHS_PRODUCTION_REF" &&
-  npm run supabase -- functions deploy submit-screening --remote="$PHS_PRODUCTION_REF"
+  npm run supabase -- functions deploy submit-screening --use-api --remote="$PHS_PRODUCTION_REF"
 npm run supabase -- functions list --remote="$PHS_PRODUCTION_REF"
 ```
 
 Use Supabase-managed runtime credentials for `submit-screening`. Rotation and retirement of the previously exposed key require owner confirmation. Record only the confirmation, never the key. [Environment inventory](ENVIRONMENT-VARIABLES.md) · [Supabase key rotation](https://supabase.com/docs/guides/security/rotate-leaked-api-keys)
+
+Keep `PHS_SCREENING_ACCEPTING=false` and `VITE_SCREENING_LIVE=false` while the notice is a draft or hosted security checks remain open. After approval and hosted acceptance, set the approved notice version, then open the backend and redeploy the Vercel frontend with live screening enabled. To close intake immediately, set the backend switch to `false`; then set the Vercel flag to `false` and redeploy. Use an authorized submission to verify the receipt, administrative inbox, dashboard and notifications once the approved workflow is enabled.
