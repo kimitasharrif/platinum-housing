@@ -4,6 +4,8 @@
 
 ### Added
 
+- Added a gated Release 2 rental application workflow for eligible paid invoices, with save-and-resume, versioned acknowledgement, staff review, approved landlord verification tracking and customer lifecycle notices.
+- Added scoped portal billing lists and A4 invoice downloads, case messages using approved templates, date-filtered operations reports with A4 and CSV exports, authorized staff role management, and an opt-in notification outbox with disabled transactional delivery.
 - Published privacy policy draft version `1.0.0` at `/privacy-policy` for owner review with indexing disabled. Verified direct navigation, refresh and footer links on desktop and mobile.
 
 - Repository engineering instructions and product, architecture, workflow, security, design, operations, release, and test documentation.
@@ -16,6 +18,7 @@
 
 ### Changed
 
+- Updated the privacy page to reflect the owner's approval of the published screening notice. Verified the reported live screening intake through read-only production evidence.
 - Root README now links to the audited demo and the two-release delivery plan.
 - Public screening displays an availability message while closed and shows a screening reference only after the backend confirms persistence. The receipt explains manual review and that no upfront payment is required.
 - Confirmed that production carries all seven Release 1 migration versions. Deployed `submit-screening` with intake closed and verified approved-origin CORS and the closed response.

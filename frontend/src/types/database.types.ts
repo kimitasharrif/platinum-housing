@@ -670,6 +670,24 @@ isOneToOne: false
 "list_screenings":
 { Args: { "p_assigned"?: string,"p_cursor"?: string,"p_limit"?: number,"p_query"?: string,"p_sort"?: string,"p_status"?: string }; Returns: Json
                            },
+"rental_application_read":
+{ Args: { p_staff: boolean; p_invoice?: string; p_state?: string; p_query?: string; p_after?: string }; Returns: Json },
+"rental_application_command":
+{ Args: { p_staff: boolean; p_invoice: string; p_action: string; p_version?: number; p_payload?: Json }; Returns: Json },
+"rental_portal_section":
+{ Args: { p_section: string }; Returns: Json },
+"operations_report":
+{ Args: { p_from: string; p_through: string }; Returns: Json },
+"staff_management_read":
+{ Args: { p_after?: string }; Returns: Json },
+"staff_management_command":
+{ Args: { p_user: string; p_role: string; p_grant: boolean; p_name?: string }; Returns: boolean },
+"notification_email_preference":
+{ Args: { p_enabled?: boolean }; Returns: boolean },
+"case_messages_read":
+{ Args: { p_staff: boolean; p_case: string }; Returns: Json },
+"case_messages_send":
+{ Args: { p_staff: boolean; p_case: string; p_message_id: string; p_template: string }; Returns: boolean },
 "portal_mark_read":
 { Args: { "p_id": string }; Returns: boolean
                            },

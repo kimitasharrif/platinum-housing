@@ -1,4 +1,4 @@
-import { parseMoney } from '../screening/screening.validation'
+import { parseMoney } from '../screening/screening.validation.ts'
 
 const labels: Record<string, string> = {
   submitted: 'New', in_review: 'Under review', needs_clarification: 'Awaiting clarification', reviewed: 'Case ready',

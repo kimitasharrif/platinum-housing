@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
+import { releaseOperationsEnabled } from '../../lib/supabase'
 import type { Json } from '../../types/database.types'
 import { moveTimes, normalizePhone, stateLabels } from '../screening/screening.validation'
 import { useAdminAuth } from './admin-auth-context'
@@ -208,6 +209,7 @@ export function CaseDetailPage() {
     <PageHeading title={row.reference} description={row.customer_display}>
       <Badge status={row.status} />
       {auth.access?.permissions.includes('matches.manage') && <RecordLink to={'/admin/matches?case=' + row.id}>Housing matches</RecordLink>}
+      {releaseOperationsEnabled && <RecordLink to={'/admin/cases/' + row.id + '/messages'}>Customer messages</RecordLink>}
       {auth.access?.permissions.includes('quotes.manage') && <RecordLink to={'/admin/quotes?case=' + row.id}>Quotations</RecordLink>}
       {row.status === 'open' && <Button variant="navy" onClick={() => open('Begin housing search', 'case.transition',
         <Area label="Reason" name="reason" maxLength={300} />, (f) => ({ to: 'searching', reason: field(f, 'reason') }))}>Begin search</Button>}

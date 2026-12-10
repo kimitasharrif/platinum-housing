@@ -12,6 +12,10 @@ import { InventoryPage } from './AdminInventory'
 import { BillingPage } from './AdminBilling'
 import { AuditPage } from './AdminAudit'
 import { staffHome } from './auth-state'
+import { ApplicationDetail, ApplicationList } from '../applications/ApplicationPages'
+import { rentalApplicationsEnabled, releaseOperationsEnabled } from '../../lib/supabase'
+import { AdminReports, AdminUsers } from './AdminOperations'
+import { CaseMessages } from '../portal/CaseMessages'
 
 function SettingsAccess() {
   const { access } = useAdminAuth()
@@ -55,6 +59,12 @@ export default function AdminRoutes() {
       <Route path="invoices" element={<FinanceAccess kind="invoices" />} />
       <Route path="payments" element={<FinanceAccess kind="payments" />} />
       <Route path="audit" element={<AdminGuard permission="audit.read"><AuditPage /></AdminGuard>} />
+      {rentalApplicationsEnabled && <Route path="applications" element={<AdminGuard permission="applications.manage"><ApplicationList staff /></AdminGuard>} />}
+      {rentalApplicationsEnabled && <Route path="applications/:id" element={<AdminGuard permission="applications.manage"><ApplicationDetail key="staff" staff /></AdminGuard>} />}
+      {rentalApplicationsEnabled && <Route path="verification" element={<AdminGuard permission="applications.manage"><ApplicationList key="verification" staff verification /></AdminGuard>} />}
+      {releaseOperationsEnabled && <Route path="reports" element={<AdminGuard permission="reports.read"><AdminReports /></AdminGuard>} />}
+      {releaseOperationsEnabled && <Route path="users" element={<AdminGuard permission="staff.manage"><AdminUsers /></AdminGuard>} />}
+      {releaseOperationsEnabled && <Route path="cases/:id/messages" element={<AdminGuard permission="cases.manage"><CaseMessages staff /></AdminGuard>} />}
       <Route path="*" element={<><PageHeading title="Administration page unavailable" /><RecordLink to="/admin">Return to administration</RecordLink></>} />
     </Route>
   </Routes></AdminAuth>

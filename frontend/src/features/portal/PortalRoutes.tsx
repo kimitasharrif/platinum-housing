@@ -3,12 +3,16 @@ import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
-import { supabase } from '../../lib/supabase'
+import { rentalApplicationsEnabled, releaseOperationsEnabled, supabase } from '../../lib/supabase'
 import { exchangeRecovery } from '../../lib/auth-recovery'
 import { useAdminQuery, uuidPattern } from '../admin/admin-data'
 import { Badge, Facts, LoadState, PageHeading, Panel, RecordLink } from '../admin/AdminUi'
 import { dateTime, dollars, formText, statusLabel } from '../admin/admin-format'
 import { Field } from '../admin/AdminReleaseUi'
+import { ApplicationDetail, ApplicationList, ApplicationOverview } from '../applications/ApplicationPages'
+import { PortalBillingSection, PortalProfile } from './PortalSections'
+import { InvoicePdfButton } from './InvoicePdfButton'
+import { CaseMessages } from './CaseMessages'
 
 type Notice = { id: string; kind: string; entity_id: string | null; created_at: string; read_at: string | null }
 type Summary = {
@@ -34,8 +38,8 @@ function Shell({ children, showAccount = false }: { children: ReactNode; showAcc
     <a className="skip-link" href="#portal-main">Skip to content</a>
     <header className="bg-deep-navy text-white"><div className="shell flex min-h-16 flex-wrap items-center justify-between gap-3 py-3">
       <Link to="/"><img src="/brand/logo-light.svg" width="197" height="44" alt="Platinum Housing Solutions" /></Link>
-      {showAccount && <nav className="flex items-center gap-4" aria-label="Customer portal">
-        <Link className="text-sm underline underline-offset-4" to="/portal">My housing cases</Link>
+      {showAccount && <nav className="flex flex-wrap items-center gap-4" aria-label="Customer portal">
+        <Link className="text-sm underline underline-offset-4" to="/portal">{rentalApplicationsEnabled ? 'Dashboard' : 'My housing cases'}</Link>
         <Button variant="text" className="text-white!" onClick={async () => {
           try {
             const response = await supabase?.auth.signOut({ scope: 'local' })
@@ -45,6 +49,13 @@ function Shell({ children, showAccount = false }: { children: ReactNode; showAcc
       </nav>}
     </div></header>
     <main id="portal-main" tabIndex={-1} className="shell py-8 sm:py-12">
+      {showAccount && rentalApplicationsEnabled && <nav aria-label="Customer workspace" className="mb-6 flex flex-wrap gap-x-4 gap-y-3 text-sm">
+        {[
+          ['My screening','screening'],['My housing cases','cases'],['Rental applications','applications'],['Verification requirements','verification'],
+          ['Quotations','quotes'],['Invoices','invoices'],['Payments','payments'],
+          ...(releaseOperationsEnabled ? [['Messages','messages']] : []),['Notifications','notifications'],['My profile','profile'],
+        ].map(([label,path]) => <Link key={path} className="text-navy underline underline-offset-4" to={'/portal/' + path}>{label}</Link>)}
+      </nav>}
       {signOutError && <p role="alert" className="mb-4 text-error">Unable to sign out. Try again.</p>}
       {children}
     </main>
@@ -160,23 +171,26 @@ function Invitation({ id }: { id: string | null }) {
   </Panel></>
 }
 
-function SummaryPage() {
+function SummaryPage({ section }: { section?: 'screening' | 'cases' | 'notifications' }) {
   const query = useAdminQuery<Summary, 'portal_read'>('portal_read', { p_view: 'summary' })
   const [noticeError, setNoticeError] = useState('')
   const [saving, setSaving] = useState<string | null>(null)
-  return <><PageHeading title="My housing cases" />
+  const title = section === 'screening' ? 'My screening' : section === 'notifications' ? 'Notifications'
+    : !section && rentalApplicationsEnabled ? 'Customer dashboard' : 'My housing cases'
+  return <><PageHeading title={title} />
     <LoadState busy={query.busy} error={query.permissionDenied ? 'An invitation is required. Contact the housing team if you need access.' : query.error} retry={query.reload} />
     {query.data && <div className="grid gap-4 lg:grid-cols-2">
-      <Panel title="Housing cases"><ul className="divide-y divide-line">
+      {!section && rentalApplicationsEnabled && <ApplicationOverview />}
+      {(!section || section === 'cases') && <Panel title="Housing cases"><ul className="divide-y divide-line">
         {query.data.cases.map((item) => <li key={item.id} className="flex flex-wrap justify-between gap-2 py-3"><RecordLink to={'/portal/cases/' + item.id}>{item.reference}</RecordLink><Badge status={item.status} /></li>)}
-      </ul>{!query.data.cases.length && <p>No housing cases yet.</p>}</Panel>
-      <Panel title="Screening history"><ul className="divide-y divide-line">
+      </ul>{!query.data.cases.length && <p>No housing cases yet.</p>}</Panel>}
+      {(!section || section === 'screening') && <Panel title="Screening history"><ul className="divide-y divide-line">
         {query.data.screenings.map((item) => <li key={item.id} className="flex flex-wrap justify-between gap-2 py-3"><span>{item.reference} · {dateTime(item.submitted_at)}</span><Badge status={item.status} /></li>)}
-      </ul>{!query.data.screenings.length && <p>No screening requests yet.</p>}</Panel>
-      <Panel title="Notifications">
+      </ul>{!query.data.screenings.length && <p>No screening requests yet.</p>}</Panel>}
+      {(!section || section === 'notifications') && <Panel title="Notifications">
         {noticeError && <p role="alert" className="text-error">{noticeError}</p>}
         <ul className="divide-y divide-line">{query.data.notifications.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-          {item.entity_id ? <RecordLink to={'/portal/' + (item.kind.startsWith('quote_') ? 'quotes/' : 'invoices/') + item.entity_id}>{statusLabel(item.kind)}</RecordLink> : <span>{statusLabel(item.kind)}</span>}
+          {item.entity_id ? <RecordLink to={'/portal/' + (item.kind.startsWith('application_') ? 'applications/' : item.kind.startsWith('quote_') ? 'quotes/' : 'invoices/') + item.entity_id}>{statusLabel(item.kind)}</RecordLink> : <span>{statusLabel(item.kind)}</span>}
           <time dateTime={item.created_at} className="text-xs text-muted">{dateTime(item.created_at)}</time>
           {!item.read_at && <Button variant="text" disabled={saving !== null} onClick={async () => {
             if (!supabase || saving) return
@@ -190,7 +204,7 @@ function SummaryPage() {
           }}>Mark read</Button>}
         </li>)}</ul>
         {!query.data.notifications.length && <p>No notifications yet.</p>}
-      </Panel>
+      </Panel>}
     </div>}
   </>
 }
@@ -277,8 +291,10 @@ function InvoicePage() {
         <div className="my-4"><Facts items={[[ 'Status', statusLabel(item.status) ], [ 'Service fee', dollars(item.total_cents) ],
           [ 'Verified payments', dollars(item.verified_cents) ], [ 'Balance', dollars(item.total_cents - item.verified_cents) ]]} /></div>
         <PriceLines items={item.items} />
+        {rentalApplicationsEnabled && <div className="mt-4"><InvoicePdfButton invoice={item} /></div>}
         {item.payment_instructions && <section className="mt-4"><h2 className="font-semibold">Payment instructions</h2><p className="whitespace-pre-wrap">{item.payment_instructions}</p></section>}
         {!item.payment_instructions && item.status !== 'paid' && <p className="mt-4">Contact the housing team before making a payment.</p>}
+        {rentalApplicationsEnabled && item.status === 'paid' && <div className="mt-4"><RecordLink to={'/portal/applications/' + item.id}>Check rental application eligibility</RecordLink></div>}
       </Panel>
       <Panel title="Payments"><ul className="divide-y divide-line">{item.payments.map((payment) => <li className="flex flex-wrap justify-between gap-2 py-3" key={payment.id}>
         <span>{dollars(payment.amount_cents)} · {dateTime(payment.received_at)}</span><Badge status={payment.status} />
@@ -305,6 +321,18 @@ function PortalAccess() {
     <Route path="cases/:id" element={<CasePage />} />
     <Route path="quotes/:id" element={<QuotePage />} />
     <Route path="invoices/:id" element={<InvoicePage />} />
+    {rentalApplicationsEnabled && <Route path="applications" element={<ApplicationList />} />}
+    {rentalApplicationsEnabled && <Route path="applications/:id" element={<ApplicationDetail />} />}
+    {rentalApplicationsEnabled && <Route path="verification" element={<ApplicationList key="verification" verification />} />}
+    {rentalApplicationsEnabled && <Route path="screening" element={<SummaryPage section="screening" />} />}
+    {rentalApplicationsEnabled && <Route path="cases" element={<SummaryPage section="cases" />} />}
+    {rentalApplicationsEnabled && <Route path="notifications" element={<SummaryPage section="notifications" />} />}
+    {rentalApplicationsEnabled && <Route path="quotes" element={<PortalBillingSection section="quotes" />} />}
+    {rentalApplicationsEnabled && <Route path="invoices" element={<PortalBillingSection section="invoices" />} />}
+    {rentalApplicationsEnabled && <Route path="payments" element={<PortalBillingSection section="payments" />} />}
+    {rentalApplicationsEnabled && <Route path="profile" element={<PortalProfile email={session.user.email_confirmed_at ? session.user.email : undefined} />} />}
+    {rentalApplicationsEnabled && releaseOperationsEnabled && <Route path="messages" element={<CaseMessages />} />}
+    {rentalApplicationsEnabled && releaseOperationsEnabled && <Route path="messages/:id" element={<CaseMessages />} />}
     <Route path="*" element={<Navigate to="/portal" replace />} />
   </Routes></Shell>
 }

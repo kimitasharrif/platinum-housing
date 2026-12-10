@@ -27,6 +27,8 @@ Create the type directory during M02 and verify regeneration yields no diff in C
 
 ## Promotion after approval
 
+The Release 2 batch is `20261210090400_rental_applications.sql`, `20261210090500_reporting_and_staff.sql` and `20261210090600_notification_outbox.sql`. The existing production project stays on the seven Release 1 versions until the owner approves these additive migrations. Review the dry run and isolated replay evidence, confirm a recovery checkpoint, and keep `VITE_RENTAL_APPLICATIONS` and `VITE_RELEASE_2_OPERATIONS` off until the applicable policy and hosted authorization checks are in place. The email outbox starts disabled and requires separately approved sender configuration and isolated delivery tests.
+
 From the repository root in Git Bash, confirm the CLI banner identifies production `pidxyvgyetusvseioupp` on each linked command. Stop if it points anywhere else.
 
 ```bash

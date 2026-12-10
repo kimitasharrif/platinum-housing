@@ -64,6 +64,23 @@ export async function runReleaseCommand(action: string, id: string | null, paylo
   return await request(domain, { p_action: action, p_id: id as string, p_payload: payload, p_key: key }) as { id?: string; version?: number }
 }
 
+export function runApplicationCommand(staff: boolean, invoice: string, action: string, version: number | null, payload: Json = {}) {
+  return request('rental_application_command', { p_staff: staff, p_invoice: invoice, p_action: action,
+    p_version: version ?? undefined, p_payload: payload })
+}
+
+export function changeStaffRole(user: string, role: string, grant: boolean, name?: string) {
+  return request('staff_management_command', { p_user: user, p_role: role, p_grant: grant, p_name: name })
+}
+
+export function setNotificationEmailPreference(enabled: boolean) {
+  return request('notification_email_preference', { p_enabled: enabled })
+}
+
+export function sendCaseMessage(staff: boolean, caseId: string, messageId: string, template: string) {
+  return request('case_messages_send', { p_staff: staff, p_case: caseId, p_message_id: messageId, p_template: template })
+}
+
 export async function prepareCustomerInvite(_action: string, customer: string | null, payload: Json) {
   if (!customer || typeof payload !== 'string' || !uuidPattern.test(payload)) {
     throw new AdminDataError('Enter the verified Auth user UUID.')

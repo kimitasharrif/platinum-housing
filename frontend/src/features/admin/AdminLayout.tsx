@@ -8,6 +8,7 @@ import { runAdminCommand, useAdminQuery } from './admin-data'
 import { RecordLink } from './AdminUi'
 import { dateTime } from './admin-format'
 import { staffHome } from './auth-state'
+import { rentalApplicationsEnabled, releaseOperationsEnabled } from '../../lib/supabase'
 
 const navigation = [
   { label: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard, permissions: ['dashboard.read'] },
@@ -17,10 +18,18 @@ const navigation = [
   { label: 'Landlords', path: '/admin/landlords', icon: ContactRound, permissions: ['inventory.manage'] },
   { label: 'Properties', path: '/admin/properties', icon: Building2, permissions: ['inventory.manage'] },
   { label: 'Housing matches', path: '/admin/matches', icon: House, permissions: ['matches.manage'] },
+  ...(rentalApplicationsEnabled ? [
+    { label: 'Rental applications', path: '/admin/applications', icon: ListChecks, permissions: ['applications.manage'] },
+    { label: 'Verification', path: '/admin/verification', icon: ClipboardList, permissions: ['applications.manage'] },
+  ] : []),
   { label: 'Service catalog', path: '/admin/catalog', icon: Tags, permissions: ['catalog.manage'] },
   { label: 'Quotations', path: '/admin/quotes', icon: ListChecks, permissions: ['quotes.manage'] },
   { label: 'Invoices', path: '/admin/invoices', icon: Receipt, permissions: ['quotes.manage', 'payments.record', 'payments.verify'] },
   { label: 'Payments', path: '/admin/payments', icon: CreditCard, permissions: ['payments.record', 'payments.verify'] },
+  ...(releaseOperationsEnabled ? [
+    { label: 'Operations reports', path: '/admin/reports', icon: ListChecks, permissions: ['reports.read'] },
+    { label: 'Staff access', path: '/admin/users', icon: ContactRound, permissions: ['staff.manage'] },
+  ] : []),
   { label: 'Settings', path: '/admin/settings', icon: Settings2, permissions: ['settings.manage', 'catalog.manage'] },
   { label: 'Audit history', path: '/admin/audit', icon: ClipboardList, permissions: ['audit.read'] },
 ]

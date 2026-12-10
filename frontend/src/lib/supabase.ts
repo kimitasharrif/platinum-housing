@@ -40,3 +40,6 @@ export const screeningConfig = {
   relay: Boolean(supabase && !['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname)),
   siteKey, noticeVersion, privacyUrl,
 }
+
+export const rentalApplicationsEnabled = env.VITE_RENTAL_APPLICATIONS === 'true'
+export const releaseOperationsEnabled = env.VITE_RELEASE_2_OPERATIONS === 'true'

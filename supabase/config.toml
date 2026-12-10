@@ -39,3 +39,6 @@ verify_enabled = true
 
 [functions.submit-screening]
 verify_jwt = false
+
+[functions.send-notifications]
+verify_jwt = false

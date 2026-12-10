@@ -336,6 +336,8 @@ Approved post-payment application anchored to issued invoice. **Sensitivity and 
 
 **Example** — `id=A1, invoice_id=I1, status=awaiting_information`.
 
+The first migration stores the application reviewer, immutable landlord outcome evidence with the landlord ID, and a per-invoice unique row. The minimum `applicant_details` record contains legal name and phone. The read API obtains verified email from Auth without copying it to the application row. Birth date and residential address remain deferred pending approval. The separate `application_acknowledgements` table stores the version, customer actor and timestamp of the presented policy. `ops.application_policies` stores versioned application acknowledgement text and a separately controlled verified-landlord workflow toggle. No policy is seeded.
+
 ### `applicant_details` · R2
 
 Restricted minimum application profile. **Sensitivity and retention** — Restricted / APP. **Access** — Own edits after eligibility and permission; restricted staff application.details with assignment; audited reads.
@@ -365,6 +367,8 @@ Provider outcome and non-secret link reference. **Sensitivity and retention** �
 **Constraints and indexes** — UK(provider,external_reference); IX(requirement_id,created_at); pending|verified|failed|expired; never persist provider link token.
 
 **Example** — `requirement_id=G1, provider=fixture-provider, external_reference=demo-check-1, status=pending`.
+
+The initial verification lane records a verified landlord's outcome, staff reviewer, timestamp and non-secret reference under an approved policy. The customer receives the result and date. External provider adapters, document capture and additional approval-dependent fields remain separate work.
 
 ### `application_status_history` · R2
 

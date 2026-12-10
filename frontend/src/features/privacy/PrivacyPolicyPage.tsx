@@ -28,7 +28,7 @@ const sections = [
   {
     id: 'retention', title: 'How long we keep records',
     paragraphs: [
-      'Retention depends on why information was collected. Screening and case records support follow-up and case administration. Billing and audit records can be needed for accounting, disputes, security, or legal obligations. The business will confirm its retention schedule before live intake opens.',
+      'Retention depends on why information was collected. Screening and case records support follow-up and case administration. Billing and audit records can be needed for accounting, disputes, security, or legal obligations.',
     ],
   },
 ] as const
@@ -51,7 +51,7 @@ export function PrivacyPolicyPage() {
     <main id="privacy-main" tabIndex={-1} className="shell py-10 sm:py-16">
       <article className="mx-auto max-w-3xl rounded-panel border border-line bg-white p-6 sm:p-10">
         <h1 className="section-title">Privacy policy</h1>
-        <p className="mt-3 text-sm font-semibold text-muted">Version 1.0.0 · Draft pending business owner approval</p>
+        <p className="mt-3 text-sm font-semibold text-muted">Version 1.0.0</p>
         <p className="mt-5 leading-relaxed">This notice explains how Platinum Housing Solutions handles information for its website, housing screening, and customer portal.</p>
         {sections.map(({ id, title, paragraphs }) => <section key={id} aria-labelledby={id} className="mt-8 border-t border-line pt-6">
           <h2 id={id} className="font-heading text-xl font-bold text-navy">{title}</h2>

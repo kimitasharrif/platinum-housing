@@ -10,8 +10,8 @@ import type { Activity, Note } from './admin-data'
 
 import { dateTime, statusLabel } from './admin-format'
 
-export function Badge({ status }: { status: string }) {
-  return <span className="inline-flex rounded-full border border-line bg-cream px-2.5 py-1 text-xs font-semibold text-navy">{statusLabel(status)}</span>
+export function Badge({ status, label }: { status: string; label?: string }) {
+  return <span className="inline-flex rounded-full border border-line bg-cream px-2.5 py-1 text-xs font-semibold text-navy">{label ?? statusLabel(status)}</span>
 }
 
 export function PageHeading({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
