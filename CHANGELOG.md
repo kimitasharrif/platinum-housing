@@ -32,5 +32,6 @@
 
 - Specified role isolation, staff MFA, restricted verification, and data-handling gates for future releases.
 - Screening now requires a valid client address from the configured gateway header. It canonicalizes the address before applying keyed rate limits and rejects missing or invalid values before calling backend dependencies. Hosted gateway attribution remains an activation gate.
+- Hosted screening routes through an authenticated Vercel relay. The relay sends a client fingerprint and the signed request to the existing Supabase function, preserving server-side rate limits, Turnstile and database receipt checks.
 
 The homepage demo predates this changelog. Release versions and tags require verified release evidence. See [release strategy](docs/releases/RELEASE-STRATEGY.md).

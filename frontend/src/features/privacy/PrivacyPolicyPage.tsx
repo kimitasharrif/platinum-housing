@@ -15,7 +15,7 @@ const sections = [
     id: 'use', title: 'How we use your information',
     paragraphs: [
       'Our team reviews inquiries, contacts you about your request, coordinates housing assistance, and manages any related case or billing. Staff review screening answers manually. The landlord or property owner makes the final rental decision.',
-      'When you submit an inquiry, we record the privacy notice version you acknowledged. The intake service uses Cloudflare Turnstile to check for automated submissions. It uses protected fingerprints derived from client IP addresses and contact details to limit repeated requests. The website and infrastructure can also process technical connection data for security and operation.',
+      'When you submit an inquiry, we record the privacy notice version you acknowledged. The intake service uses Cloudflare Turnstile to check for automated submissions. Vercel uses the connection IP address to create a protected fingerprint for the intake service. We use protected fingerprints of the connection and contact details to limit repeated requests. Our hosting providers can also process technical connection data for security and operation.',
     ],
   },
   {
@@ -60,9 +60,8 @@ export function PrivacyPolicyPage() {
         <section aria-labelledby="privacy-requests" className="mt-8 border-t border-line pt-6">
           <h2 id="privacy-requests" className="font-heading text-xl font-bold text-navy">Privacy questions and requests</h2>
           <p className="mt-3 leading-relaxed">You may ask about your information or request access, correction, or deletion where applicable. The team may need to verify your identity before acting on a request.</p>
-          {siteConfig.contact.email
-            ? <p className="mt-3"><a className="font-semibold text-navy underline underline-offset-4" href={'mailto:' + siteConfig.contact.email}>{siteConfig.contact.email}</a></p>
-            : <p className="mt-3 leading-relaxed">The business will publish its privacy contact before live screening opens.</p>}
+          <p className="mt-3"><a className="font-semibold text-navy underline underline-offset-4" href={'mailto:' + siteConfig.privacyEmail}>{siteConfig.privacyEmail}</a></p>
+          <p className="mt-3 leading-relaxed">Describe your request briefly and leave identity documents and financial records out of the email.</p>
         </section>
       </article>
     </main>

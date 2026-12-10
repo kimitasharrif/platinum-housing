@@ -6,6 +6,7 @@ type Dependencies = {
   origins: ReadonlySet<string>
   noticeVersion: string
   sourceHeader?: string
+  verifyRelay?: (headers: Headers, body: string, origin: string, key: string) => Promise<string | null>
   accepting?: boolean
   hmacKey: string
   consumeRate: (source: string, contact: string) => Promise<boolean>
@@ -27,7 +28,7 @@ async function readBody(request: Request) {
   try {
     for (;;) {
       const { value, done } = await reader.read()
-      if (done) return JSON.parse(body + decoder.decode()) as unknown
+      if (done) return body + decoder.decode()
       size += value.byteLength
       if (size > limit) {
         void reader.cancel().catch(() => undefined)
@@ -71,26 +72,35 @@ export function createHandler(deps: Dependencies) {
       headers.set('Allow', 'POST, OPTIONS')
       return fail(405, 'METHOD_NOT_ALLOWED', 'Use POST to submit a request.')
     }
-    if (deps.accepting === false) {
-      return fail(503, 'DEPENDENCY_UNAVAILABLE', 'Online screening is temporarily unavailable. Please try again shortly.')
-    }
+    const unavailable = () => fail(503, 'DEPENDENCY_UNAVAILABLE', 'Online screening is temporarily unavailable. Please try again shortly.')
+    if (deps.accepting === false && !deps.verifyRelay) return unavailable()
     const key = request.headers.get('Idempotency-Key') ?? ''
     if (!keyPattern.test(key) || !/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type') ?? '')) {
       return fail(400, 'BAD_REQUEST', 'The inquiry could not be read.')
     }
-    let body: unknown
+    let body: string
     try {
       body = await readBody(request)
     } catch (error) {
       if (error instanceof TooLarge) return fail(413, 'BODY_TOO_LARGE', 'The inquiry is too large.')
       return fail(400, 'BAD_REQUEST', 'The inquiry could not be read.')
     }
-    const parsed = parseScreening(body, deps.noticeVersion, new Date().toISOString().slice(0, 10))
+    let source: string | null
+    try {
+      source = deps.verifyRelay ? await deps.verifyRelay(request.headers, body, origin, key)
+        : deps.sourceHeader ? readClientIp(request.headers, deps.sourceHeader) : 'unattributed'
+    } catch {
+      return unavailable()
+    }
+    if (!source && deps.verifyRelay) return fail(403, 'FORBIDDEN', 'The screening request could not be authenticated.')
+    if (!source || deps.accepting === false) return unavailable()
+
+    let input: unknown
+    try { input = JSON.parse(body) } catch { return fail(400, 'BAD_REQUEST', 'The inquiry could not be read.') }
+    const parsed = parseScreening(input, deps.noticeVersion, new Date().toISOString().slice(0, 10))
     if (!parsed.payload) return fail(422, 'VALIDATION_FAILED', 'Check the highlighted fields.', parsed.errors)
 
     try {
-      const source = deps.sourceHeader ? readClientIp(request.headers, deps.sourceHeader) : 'unattributed'
-      if (!source) return fail(503, 'DEPENDENCY_UNAVAILABLE', 'Online screening is temporarily unavailable. Please try again shortly.')
       const [sourceHash, contactHash] = await Promise.all([hash('source', source), hash('destination', parsed.destination)])
       if (!await deps.consumeRate(sourceHash, contactHash)) {
         headers.set('Retry-After', '3600')

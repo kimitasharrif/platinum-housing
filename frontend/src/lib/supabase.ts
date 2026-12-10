@@ -37,5 +37,6 @@ function usablePrivacyUrl(input: string) {
 
 export const screeningConfig = {
   live: env.VITE_SCREENING_LIVE === 'true' && Boolean(supabase && siteKey && /^[A-Za-z0-9._-]{1,64}$/.test(noticeVersion) && usablePrivacyUrl(privacyUrl)),
+  relay: Boolean(supabase && !['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname)),
   siteKey, noticeVersion, privacyUrl,
 }

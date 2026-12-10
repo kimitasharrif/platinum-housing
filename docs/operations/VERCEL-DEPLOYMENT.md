@@ -13,3 +13,24 @@ Deploy schema and compatible APIs to a verified preview target first, then deplo
 Set the existing production `VITE_SUPABASE_URL` and its `VITE_SUPABASE_PUBLISHABLE_KEY` only in the intended production build. Keep `VITE_SCREENING_LIVE=false`. Configure `VITE_CAPTCHA_SITE_KEY`, `VITE_SCREENING_NOTICE_VERSION` and `VITE_SCREENING_PRIVACY_URL` from the approved hosted settings. Preview builds need separate approved credentials and synthetic data. Validate direct navigation, headers and the exact recovery and invitation paths on the deployed origin before sign-off.
 
 The `/privacy-policy` rewrite serves notice version `1.0.0` and sends `X-Robots-Tag: noindex, nofollow` while the draft awaits approval. Confirm the direct URL, reload and footer navigation after the Git production deployment. When the approved notice and hosted security checks pass, set the Production notice version and URL to match the approved page, open the backend, and redeploy with `VITE_SCREENING_LIVE=true`. [Hosted screening setup](SUPABASE-SETUP.md#hosted-screening-configuration)
+
+## Screening relay
+
+`/api/submit-screening` runs on the existing Vercel project. It uses the platform's `x-vercel-forwarded-for` header and rejects missing or invalid addresses. It sends a keyed fingerprint, a timestamp and a signature bound to the payload, origin and idempotency key to the project's Supabase function. The function accepts signatures within 30 seconds and continues to enforce the existing rate, CAPTCHA, notice and persistence checks. The application sends fingerprints to Supabase and omits raw visitor IP addresses from its own logs and records. Hosting providers may still process connection metadata. [Vercel request headers](https://vercel.com/docs/headers/request-headers)
+
+Store the same 64-character random hexadecimal `PHS_SCREENING_RELAY_KEY` as a sensitive Production runtime variable in Vercel and as a Supabase Edge secret. Use a different key for each isolated environment. With intake closed, a same-origin JSON request using a valid idempotency key should reach the Edge Function and return HTTP 503 with its correlation ID. Check that receipt path without sending applicant fields. Redeploy Vercel after setting the runtime key. Keep intake closed until approved hosted acceptance.
+
+Run this from Git Bash with Vercel CLI authenticated and `frontend` linked to the existing Vercel project. Confirm the linked project serves `platinum-housing-solutions.vercel.app` before continuing. The command creates the initial key and keeps Supabase intake closed.
+
+```bash
+(
+  set +x
+  umask 077
+  phs_secret_env=$(mktemp) || exit 1
+  trap 'rm -f -- "$phs_secret_env"' EXIT
+  phs_relay_key=$(openssl rand -hex 32) || exit 1
+  printf '%s' "$phs_relay_key" | vercel env add PHS_SCREENING_RELAY_KEY production --sensitive --cwd frontend || exit 1
+  printf 'PHS_SCREENING_RELAY_KEY=%s\nPHS_SCREENING_ACCEPTING=false\n' "$phs_relay_key" > "$phs_secret_env"
+  npm run supabase -- secrets set --env-file "$phs_secret_env" --remote=pidxyvgyetusvseioupp --yes
+)
+```

@@ -8,12 +8,14 @@ type SiteConfig = {
     social: readonly { label: string; href: string }[]
   }
   policies: readonly { label: string; href: string }[]
+  privacyEmail: string
 }
 
 export const siteConfig: SiteConfig = {
   name: 'Platinum Housing Solutions',
   slogan: 'Your Next Home. Your Fresh Start.',
   contact: { social: [] },
+  privacyEmail: 'kimitasharrif@gmail.com',
   policies: [{ label: 'Privacy policy', href: '/privacy-policy' }],
 }
 

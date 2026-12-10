@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0'
 import { createHandler, IdempotencyConflict } from './handler.ts'
+import { createRelayVerifier } from './relay.ts'
 
 const config = (key: string) => Deno.env.get(key)?.trim() ?? ''
 const url = config('SUPABASE_URL')
@@ -20,14 +21,18 @@ const sourceHeader = config('PHS_CLIENT_IP_HEADER')
 const hmacKey = config('PHS_RATE_HMAC_KEY')
 const noticeVersion = config('PHS_PRIVACY_NOTICE_VERSION')
 const captchaSecret = config('PHS_CAPTCHA_SECRET')
-const accepting = config('PHS_SCREENING_ACCEPTING') === 'true'
+const relayKey = config('PHS_SCREENING_RELAY_KEY')
+const verifyRelay = /^[a-f0-9]{64}$/.test(relayKey) ? createRelayVerifier(relayKey) : undefined
+const localGateway = /^http:\/\/(?:kong|localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\/?$/.test(url)
+const directLocal = localGateway && /^[a-z0-9-]{3,40}$/.test(sourceHeader)
+const accepting = config('PHS_SCREENING_ACCEPTING') === 'true' && Boolean(verifyRelay || directLocal)
 
 const ready = url && serverKey && captchaSecret && hostnames.size > 0 && hmacKey.length >= 32 && allowedOrigins.size > 0
-  && /^[A-Za-z0-9._-]{1,64}$/.test(noticeVersion) && /^[a-z0-9-]{3,40}$/.test(sourceHeader)
+  && /^[A-Za-z0-9._-]{1,64}$/.test(noticeVersion)
 const client = ready ? createClient(url, serverKey, { auth: { persistSession: false, autoRefreshToken: false } }) : null
 
 const dependencies = client ? {
-  origins: allowedOrigins, noticeVersion, sourceHeader, hmacKey, accepting,
+  origins: allowedOrigins, noticeVersion, sourceHeader: directLocal ? sourceHeader : undefined, verifyRelay, hmacKey, accepting,
   async consumeRate(source, contact) {
     const { data, error } = await client.rpc('screening_rate_limit', { p_source: source, p_destination: contact })
     if (error || typeof data !== 'boolean') throw new Error('Rate check failed')

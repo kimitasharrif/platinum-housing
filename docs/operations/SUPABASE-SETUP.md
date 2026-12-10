@@ -43,9 +43,9 @@ Use a separate preview environment with synthetic data. Keep preview deployments
 
 ## Hosted screening configuration
 
-`submit-screening` is deployed and active in production. The approved Vercel origin received HTTP 204 for preflight and POST returned HTTP 503 while intake was closed. Configure exact origins and CAPTCHA hostnames, the approved notice version, the Turnstile secret, and an independent random HMAC key of at least 32 characters. The owner configured `PHS_CLIENT_IP_HEADER=cf-connecting-ip`. Confirm ingress attribution for the exact hosted Functions endpoint before activation. Supabase documents the header for its Data API. The production Edge runtime rejects missing or invalid values before using the CAPTCHA, rate-limit or persistence dependencies. [Supabase Data API example](https://supabase.com/docs/guides/api/query-plans)
+`submit-screening` is deployed and active in production. The approved Vercel origin received HTTP 204 for preflight and POST returned HTTP 503 while intake was closed. Configure exact origins and CAPTCHA hostnames, the approved notice version, the Turnstile secret and an independent random HMAC key of at least 32 characters. The owner configured `PHS_CLIENT_IP_HEADER=cf-connecting-ip` and direct Functions ingress attribution remained unverified. Hosted intake uses the [Vercel relay](VERCEL-DEPLOYMENT.md#screening-relay), authenticates each forwarded request and applies the original screening rate limits. The Edge runtime keeps intake closed with a missing or invalid relay key. [Supabase Data API example](https://supabase.com/docs/guides/api/query-plans)
 
-Run in Git Bash from the repository root after deployment approval. The protected environment file holds `PHS_ALLOWED_ORIGINS`, `PHS_CAPTCHA_HOSTNAMES`, `PHS_PRIVACY_NOTICE_VERSION`, `PHS_CAPTCHA_SECRET`, `PHS_RATE_HMAC_KEY` and the verified `PHS_CLIENT_IP_HEADER`.
+Run in Git Bash from the repository root after deployment approval. The protected environment file holds `PHS_ALLOWED_ORIGINS`, `PHS_CAPTCHA_HOSTNAMES`, `PHS_PRIVACY_NOTICE_VERSION`, `PHS_CAPTCHA_SECRET`, `PHS_RATE_HMAC_KEY`, `PHS_SCREENING_RELAY_KEY` and `PHS_SCREENING_ACCEPTING=false`.
 
 ```bash
 PHS_PRODUCTION_REF=pidxyvgyetusvseioupp
