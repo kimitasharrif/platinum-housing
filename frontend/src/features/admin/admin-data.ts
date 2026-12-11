@@ -69,8 +69,10 @@ export function runApplicationCommand(staff: boolean, invoice: string, action: s
     p_version: version ?? undefined, p_payload: payload })
 }
 
-export function changeStaffRole(user: string, role: string, grant: boolean, name?: string) {
-  return request('staff_management_command', { p_user: user, p_role: role, p_grant: grant, p_name: name })
+export async function runStaffCommand(action: string, id: string | null, profile: Json) {
+  if (!id) throw new AdminDataError('This staff account is unavailable.')
+  await request('staff_account_manage', { p_staff:id,p_action:action,p_profile:profile })
+  return {}
 }
 
 export function setNotificationEmailPreference(enabled: boolean) {

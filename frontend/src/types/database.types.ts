@@ -682,6 +682,16 @@ isOneToOne: false
 { Args: { p_after?: string }; Returns: Json },
 "staff_management_command":
 { Args: { p_user: string; p_role: string; p_grant: boolean; p_name?: string }; Returns: boolean },
+"staff_directory_read":
+{ Args: { p_query?: string; p_role?: string; p_status?: string; p_after?: string; p_staff?: string }; Returns: Json },
+"staff_account_manage":
+{ Args: { p_staff: string; p_action: string; p_profile?: Json }; Returns: boolean },
+"staff_activate":
+{ Args: { p_accept?: boolean }; Returns: Json },
+"staff_invitation_reserve":
+{ Args: { p_request: string; p_staff?: string; p_profile?: Json }; Returns: Json },
+"staff_invitation_worker":
+{ Args: { p_request: string; p_actor: string; p_action: string; p_user?: string }; Returns: Json },
 "notification_email_preference":
 { Args: { p_enabled?: boolean }; Returns: boolean },
 "customer_invitation_manage":

@@ -3,17 +3,11 @@ import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
 import { supabase } from '../../lib/supabase'
+import { inviteToken } from '../../lib/auth-invitation'
 import { Field } from '../admin/AdminReleaseUi'
 import { PageHeading, Panel, RecordLink } from '../admin/AdminUi'
 
 type Step = 'verify' | 'password' | 'unavailable' | 'expired' | 'accepted'
-function inviteToken() {
-  const fragment = new URLSearchParams(location.hash.slice(1))
-  const value = fragment.get('token')
-  const type = fragment.get('type') === 'invite' ? 'invite' as const : 'email' as const
-  return value && /^[A-Za-z0-9_-]{20,256}$/.test(value) ? { value,type } : null
-}
-
 async function activationState(accept = false) {
   const response = await supabase?.rpc('customer_portal_activate',{ p_accept:accept })
   if (response?.error) throw response.error

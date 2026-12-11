@@ -24,6 +24,8 @@ site_url = "http://localhost:5173"
 additional_redirect_urls = [
   "http://localhost:5173/admin/reset-password",
   "http://127.0.0.1:5173/admin/reset-password",
+  "http://localhost:5173/admin/activate",
+  "http://127.0.0.1:5173/admin/activate",
   "http://localhost:5173/portal/reset-password",
   "http://127.0.0.1:5173/portal/reset-password",
   "http://localhost:5173/portal/accept-invite",
@@ -46,4 +48,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.customer-invitations]
+verify_jwt = false
+
+[functions.staff-invitations]
 verify_jwt = false

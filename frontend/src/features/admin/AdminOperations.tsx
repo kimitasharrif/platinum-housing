@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button } from '../../components/ui/Button'
-import { changeStaffRole, useAdminQuery, useReleasePage, uuidPattern } from './admin-data'
-import type { Page } from './admin-data'
-import { dollars, formText, statusLabel } from './admin-format'
-import { Facts, LoadState, PageHeading, Panel, RecordLink } from './AdminUi'
+import { useAdminQuery } from './admin-data'
+import { dollars, formText } from './admin-format'
+import { Facts, LoadState, PageHeading, Panel } from './AdminUi'
 import { Field } from './AdminReleaseUi'
 
 const metrics = [
@@ -69,78 +68,5 @@ export function AdminReports() {
         {failed && <p role="alert" className="mt-2 text-error">Unable to create the report PDF.</p>}
       </>}
     </Panel>
-  </>
-}
-
-type StaffRow = { id: string; name: string; roles: string[] }
-type StaffDirectory = Page<StaffRow> & { roles: Record<string,string[]>; viewerId: string }
-
-export function AdminUsers() {
-  const page = useReleasePage()
-  const query = useAdminQuery<StaffDirectory,'staff_management_read'>('staff_management_read',{p_after:page.after})
-  const [busy,setBusy] = useState(false)
-  const [error,setError] = useState('')
-  const [message,setMessage] = useState('')
-  async function change(id: string, role: string, grant: boolean, name?: string) {
-    if (!uuidPattern.test(id) || busy) return
-    setBusy(true); setError(''); setMessage('')
-    try {
-      if (!await changeStaffRole(id,role,grant,name)) throw new Error('The role change was not confirmed.')
-      query.reload()
-      setMessage(grant ? 'Staff role assigned.' : role === 'all_staff_roles' ? 'Staff access deactivated.' : 'Staff role revoked.')
-    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Unable to update the staff role.') }
-    finally { setBusy(false) }
-  }
-  return <><PageHeading title="Staff access" />
-    <div className="grid gap-4">
-      <Panel title="Role assignments">
-        <LoadState busy={query.busy} error={query.error} retry={query.reload} />
-        {message && <p role="status">{message}</p>}
-        {error && <p role="alert" className="text-error">{error}</p>}
-        {query.data && <><ul className="divide-y divide-line">{query.data.items.map(staff =>
-          <li key={staff.id} className="grid gap-2 py-3">
-            <p className="font-semibold">{staff.name}</p>
-            {staff.roles.map(role => <div key={role} className="flex flex-wrap items-center gap-3">
-              <span>{statusLabel(role)}</span>
-              {staff.id !== query.data?.viewerId && !staff.roles.includes('super_admin') && <Button variant="outline" disabled={busy}
-                onClick={() => { if (window.confirm('Revoke this staff role? The change takes effect immediately.')) void change(staff.id,role,false) }}>
-                Revoke {statusLabel(role)}
-              </Button>}
-            </div>)}
-            {staff.roles.length > 1 && staff.id !== query.data?.viewerId && !staff.roles.includes('super_admin') &&
-              <Button variant="outline" disabled={busy} onClick={() => {
-                if (window.confirm('Deactivate staff access by revoking every staff role?')) void change(staff.id,'all_staff_roles',false)
-              }}>Deactivate staff access</Button>}
-          </li>)}</ul>
-          {!query.data.items.length && <p>No staff assignments were found.</p>}
-          <div className="flex gap-2">
-            {page.number>1 && <Button variant="outline" onClick={page.previous}>Previous</Button>}
-            {query.data.nextCursor && <Button variant="outline" onClick={() => page.next(query.data!.nextCursor!)}>Next</Button>}
-          </div>
-          <form className="mt-5 grid gap-3 border-t border-line pt-4" onSubmit={event => {
-            event.preventDefault()
-            const form = new FormData(event.currentTarget)
-            const id = formText(form,'userId')
-            if (!uuidPattern.test(id)) { setError('Enter the verified Auth account UUID.'); return }
-            void change(id,formText(form,'role'),true,formText(form,'name'))
-          }}>
-            <Field label="Verified Auth user UUID"><input name="userId" className="admin-input" required maxLength={36} /></Field>
-            <Field label="Display name"><input name="name" className="admin-input" required maxLength={120} /></Field>
-            <Field label="Role"><select name="role" className="admin-input" required>
-              <option value="">Select a role</option>{Object.keys(query.data.roles).filter(role=>role!=='super_admin').map(role=>
-                <option key={role} value={role}>{statusLabel(role)}</option>)}
-            </select></Field>
-            <Button type="submit" variant="navy" disabled={busy}>Assign staff role</Button>
-          </form>
-        </>}
-      </Panel>
-      {query.data && <Panel title="Role permissions">
-        <div className="grid gap-3">{Object.entries(query.data.roles).map(([role,permissions]) =>
-          <details key={role} className="rounded-panel border border-line p-3"><summary>{statusLabel(role)}</summary>
-            <ul className="mt-2 grid gap-1 text-sm text-muted">{permissions.map(permission => <li key={permission}>{permission}</li>)}</ul>
-          </details>)}</div>
-        <div className="mt-4"><RecordLink to="/admin/audit">View audit history</RecordLink></div>
-      </Panel>}
-    </div>
   </>
 }

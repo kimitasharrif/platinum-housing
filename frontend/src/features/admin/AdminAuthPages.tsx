@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabase'
 import { exchangeRecovery } from '../../lib/auth-recovery'
 import { useAdminAuth } from './admin-auth-context'
 import { protectedDestination, staffHome } from './auth-state'
+import { staffActivationState } from './staff-activation-state'
 
 export function AuthFrame({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
   return (
@@ -24,13 +25,13 @@ export function AuthFrame({ title, description, children }: { title: string; des
   )
 }
 
-function PasswordField({ label, name = 'password', current = false, minLength }: { label: string; name?: string; current?: boolean; minLength?: number }) {
+export function PasswordField({ label, name = 'password', current = false, minLength, maxLength }: { label: string; name?: string; current?: boolean; minLength?: number; maxLength?: number }) {
   const [visible, setVisible] = useState(false)
   return <div>
     <label className="field-label" htmlFor={name}>{label}</label>
     <div className="relative">
       <input id={name} name={name} type={visible ? 'text' : 'password'} autoComplete={current ? 'current-password' : 'new-password'}
-        required minLength={minLength} className="admin-input pr-12" />
+        required minLength={minLength} maxLength={maxLength} className="admin-input pr-12" />
       <button type="button" aria-label={visible ? 'Hide password' : 'Show password'} aria-pressed={visible}
         className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-panel text-navy" onClick={() => setVisible((n) => !n)}>
         {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
@@ -173,26 +174,38 @@ export function ResetPasswordPage() {
 }
 
 type FactorSetup = { id: string; qr?: string; secret?: string }
-export function MfaPage() {
+export function MfaPage({ activation = false }: { activation?: boolean }) {
   const auth = useAdminAuth()
+  const navigate = useNavigate()
   const [factors, setFactors] = useState<{ id: string; label: string }[] | null>(null)
   const [setup, setSetup] = useState<FactorSetup | null>(null)
   const [choice, setChoice] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [factorRefresh, setFactorRefresh] = useState(0)
+  const canVerify = activation ? Boolean(auth.email) : auth.stage === 'mfa'
   useEffect(() => {
-    if (!supabase || auth.stage !== 'mfa') return
+    if (!supabase || !canVerify) return
     let active = true
-    void supabase.auth.mfa.listFactors().then(({ data, error }) => {
+    const client = supabase
+    async function loadFactors() {
+      if (activation) {
+        const state = await staffActivationState()
+        if (!active) return
+        if (state==='active') { navigate('/admin',{ replace:true }); return }
+        if (state!=='mfa_required') { navigate('/admin/activate',{ replace:true }); return }
+      }
+      const { data,error } = await client.auth.mfa.listFactors()
       if (!active) return
       if (error) { setError('Could not load your verification methods.'); return }
       setFactors(data.totp.map((factor) => ({ id: factor.id, label: factor.friendly_name ?? 'Authenticator' })))
-    }, () => { if (active) setError('Could not load your verification methods.') })
+    }
+    void loadFactors().catch(() => { if (active) setError('Could not load your verification methods.') })
     return () => { active = false }
-  }, [auth.stage, factorRefresh])
+  }, [activation, canVerify, factorRefresh, navigate])
   if (auth.stage === 'ready') return <Navigate to={staffHome(auth.access)} replace />
-  if (auth.stage !== 'mfa') return <AdminGuard><></></AdminGuard>
+  if (activation && !auth.email && auth.stage !== 'loading') return <Navigate to="/admin/activate" replace />
+  if (!activation && !canVerify) return <AdminGuard><></></AdminGuard>
 
   async function enroll() {
     if (!supabase || busy) return
@@ -224,6 +237,14 @@ export function MfaPage() {
     try {
       const result = await supabase.auth.mfa.challengeAndVerify({ factorId, code })
       if (result.error) { setError('Unable to verify the code. Use the current code from your authenticator.'); return }
+      if (activation) {
+        const state = await staffActivationState(true)
+        if (state!=='active') {
+          setError('Activation could not be completed. Return to your staff invitation or contact your Super Administrator.')
+          return
+        }
+        navigate('/admin',{ replace:true })
+      }
       auth.refresh()
     } catch { setError('Verification is temporarily unavailable.') }
     finally { setBusy(false) }

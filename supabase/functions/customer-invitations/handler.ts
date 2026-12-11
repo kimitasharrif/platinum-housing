@@ -1,8 +1,8 @@
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 type RequestInput = { customer: string; request: string; caseId?: string; confirmed: true }
-type Dependencies = {
+type Dependencies<T extends { request: string }> = {
   origin: string
-  reserve: (token: string, input: RequestInput) => Promise<{ state: string; actor?: string }>
+  reserve: (token: string, input: T) => Promise<{ state: string; actor?: string }>
   validateSession: (token: string) => Promise<boolean>
   dispatch: (request: string, actor: string) => Promise<void>
   failed: (request: string, actor: string) => Promise<void>
@@ -13,7 +13,18 @@ export class InvitationError extends Error {
   constructor(status: number) { super('Invitation request rejected'); this.status = status }
 }
 
-export function createInvitationHandler(deps: Dependencies) {
+export function createInvitationHandler(deps: Dependencies<RequestInput>) {
+  return createProtectedInvitationHandler(deps, (input) => {
+    const data = input as RequestInput
+    return data && typeof data.customer==='string' && uuid.test(data.customer) && typeof data.request==='string' &&
+      uuid.test(data.request) && data.confirmed===true && (data.caseId===undefined || (typeof data.caseId==='string' && uuid.test(data.caseId))) &&
+      Object.keys(data).every(key => ['customer','request','caseId','confirmed'].includes(key)) ? data : null
+  })
+}
+
+export function createProtectedInvitationHandler<T extends { request: string }>(
+  deps: Dependencies<T>, parse: (input: unknown) => T | null,
+) {
   return async (request: Request) => {
     const origin = request.headers.get('Origin')
     const headers = new Headers({ 'Cache-Control': 'no-store', Vary: 'Origin' })
@@ -28,7 +39,7 @@ export function createInvitationHandler(deps: Dependencies) {
     if (request.method !== 'POST') return respond(405, 'method_not_allowed')
     const token = request.headers.get('Authorization')?.match(/^Bearer ([^\s]{1,8192})$/)?.[1]
     if (!token) return respond(401, 'unauthorized')
-    let data: RequestInput
+    let data: T | null
     try {
       if (!request.headers.get('Content-Type')?.startsWith('application/json') || !request.body) return respond(400, 'invalid')
       const reader = request.body.getReader()
@@ -42,11 +53,9 @@ export function createInvitationHandler(deps: Dependencies) {
           if (size>2048) { void reader.cancel().catch(() => undefined); return respond(413, 'invalid') }
           input += decoder.decode(value, { stream: true })
         }
-        data = JSON.parse(input + decoder.decode())
+        data = parse(JSON.parse(input + decoder.decode()))
       } finally { reader.releaseLock() }
-      if (!data || typeof data.customer!=='string' || !uuid.test(data.customer) || typeof data.request!=='string' ||
-        !uuid.test(data.request) || data.confirmed!==true || (data.caseId!==undefined && (typeof data.caseId!=='string' || !uuid.test(data.caseId))) ||
-        Object.keys(data).some(key => !['customer','request','caseId','confirmed'].includes(key))) return respond(400, 'invalid')
+      if (!data) return respond(400, 'invalid')
     } catch { return respond(400, 'invalid') }
 
     try {

@@ -31,6 +31,8 @@ The Release 2 batch is `20261210090400_rental_applications.sql`, `20261210090500
 
 The invitation batch adds `20261211090100_customer_invitation_delivery.sql` and `20261211090200_communications_management.sql`. Standard production dry run includes the previous three unapplied Release 2 migrations. Review and approve the complete five-migration batch before a production push. Keep both automatic invitation switches off until Gmail SMTP, redirect and hosted activation acceptance. [Auth email setup](SUPABASE-SETUP.md#production-auth-email-and-invitations)
 
+The staff management migration is `20261211090300_staff_invitation_management.sql`. The December 11, 2026 dry run listed six additive migrations, the previously approved five followed by this new staff migration, with zero seeds or roles to import. The owner approved the staff migration subject to a usable recovery checkpoint. The same check confirmed seven applied versions. Supabase reported zero managed backups and PITR disabled. Record a usable approved recovery checkpoint and review approval for the full pending set before any push. Keep staff invitations and the staff frontend switch closed until the Auth sender, activation redirect, templates and isolated delivery acceptance are verified.
+
 From the repository root in Git Bash, confirm the CLI banner identifies production `pidxyvgyetusvseioupp` on each linked command. Stop if it points anywhere else.
 
 ```bash

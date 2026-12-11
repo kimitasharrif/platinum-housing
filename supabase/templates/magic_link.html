@@ -8,10 +8,19 @@
 <img src="https://platinum-housing-solutions.vercel.app/brand/logo-email.png" width="210" alt="Platinum Housing Solutions" style="display:block;max-width:100%;height:auto">
 </td></tr>
 <tr><td style="padding:24px 28px">
+{{ if or (eq .RedirectTo "https://platinum-housing-solutions.vercel.app/admin/activate") (eq .RedirectTo "http://localhost:5173/admin/activate") (eq .RedirectTo "http://127.0.0.1:5173/admin/activate") }}
+<h1 style="font-size:25px;line-height:1.3;margin:0 0 16px">Your staff account invitation</h1>
+<p>Hello{{ with .Data.phs_staff_name }}, {{ . }}{{ end }}.</p>
+<p>You have been invited to Platinum Housing Solutions as <strong>{{ with .Data.phs_staff_role }}{{ . }}{{ else }}a staff member{{ end }}</strong>.</p>
+<p style="margin:24px 0"><a style="display:inline-block;background:#0B1F3B;color:#fff;text-decoration:none;padding:14px 20px;border-radius:7px;font-weight:bold" href="{{ .RedirectTo }}#token={{ .TokenHash }}&amp;type=email">Activate your staff account</a></p>
+<p>This private, single-use link expires in one hour or when your invitation is revoked. Create a unique password and verify a code from your authenticator to activate the account.</p>
+<p>If you did not expect this invitation, avoid opening the link and contact Platinum Housing Solutions.</p>
+{{ else }}
 <h1 style="font-size:25px;line-height:1.3;margin:0 0 16px">Verify your portal invitation</h1>
 <p>Hello,</p><p>Use your secure link to verify this email and set a password for the Platinum Housing Solutions portal.</p>
 <p style="margin:24px 0"><a style="display:inline-block;background:#0B1F3B;color:#fff;text-decoration:none;padding:14px 20px;border-radius:7px;font-weight:bold" href="{{ if eq .RedirectTo "https://platinum-housing-solutions.vercel.app/portal/activate" }}{{ .SiteURL }}/portal/activate#token={{ .TokenHash }}{{ else }}{{ .ConfirmationURL }}{{ end }}">Continue secure setup</a></p><p style="font-size:13px;overflow-wrap:anywhere">If the button is unavailable, copy this address into your browser:<br><a href="{{ if eq .RedirectTo "https://platinum-housing-solutions.vercel.app/portal/activate" }}{{ .SiteURL }}/portal/activate#token={{ .TokenHash }}{{ else }}{{ .ConfirmationURL }}{{ end }}">{{ if eq .RedirectTo "https://platinum-housing-solutions.vercel.app/portal/activate" }}{{ .SiteURL }}/portal/activate#token={{ .TokenHash }}{{ else }}{{ .ConfirmationURL }}{{ end }}</a></p>
 <p>Your link is for one-time use and expires after one hour. Only continue if you recognize this request. Keep your link private.</p>
+{{ end }}
 <p><a href="mailto:platinumhousingsolutions@gmail.com">platinumhousingsolutions@gmail.com</a></p>
 </td></tr>
 <tr><td style="padding:16px 28px;border-top:1px solid #C9CCD1;font-size:13px">

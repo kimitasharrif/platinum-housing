@@ -34,3 +34,5 @@ Run this from Git Bash with Vercel CLI authenticated and `frontend` linked to th
   npm run supabase -- secrets set --env-file "$phs_secret_env" --remote=pidxyvgyetusvseioupp --yes
 )
 ```
+
+Staff Management lives at `/admin/users`, and staff activation uses `/admin/activate` through the existing SPA rewrite. Keep production-only `VITE_STAFF_MANAGEMENT=false` (or unset) until the staff migration, production Auth configuration, approved test delivery and activation pass. Confirm current Vercel screening settings before redeploying. Preview deployments must never use the production staff Auth or database for synthetic invitations. [Staff setup](SUPABASE-SETUP.md#production-staff-invitation-rollout)

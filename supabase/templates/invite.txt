@@ -1,5 +1,19 @@
 Platinum Housing Solutions
 
+{{ if or (eq .RedirectTo "https://platinum-housing-solutions.vercel.app/admin/activate") (eq .RedirectTo "http://localhost:5173/admin/activate") (eq .RedirectTo "http://127.0.0.1:5173/admin/activate") }}
+Your staff account invitation
+
+Hello{{ with .Data.phs_staff_name }}, {{ . }}{{ end }}.
+
+You have been invited to Platinum Housing Solutions as {{ with .Data.phs_staff_role }}{{ . }}{{ else }}a staff member{{ end }}.
+
+Activate your staff account
+{{ .RedirectTo }}#token={{ .TokenHash }}&type=invite
+
+This private, single-use link expires in one hour or when revoked. Create a unique password and verify a code from your authenticator to activate the account.
+
+If you did not expect this invitation, contact Platinum Housing Solutions.
+{{ else }}
 Your customer portal invitation
 
 Hello,
@@ -12,5 +26,6 @@ Activate your portal
 This single-use activation link expires in one hour.
 Keep your link and passwords private.
 
+{{ end }}
 Support: platinumhousingsolutions@gmail.com
 Privacy: https://platinum-housing-solutions.vercel.app/privacy-policy

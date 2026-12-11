@@ -81,3 +81,18 @@ After migration review, approval and authorized inbox confirmation, deploy the E
 Business notifications use the existing separate Resend worker. Gmail is the official Auth sender and business reply-to address. For business email, use a sender address authorized by the transactional provider and approve the domain and recipients separately. Do not enable the worker or `ops.email_delivery_configuration.enabled` until consent, sender, scheduling and delivery acceptance are in place. The operator may set `test_recipient` to the verified Auth identity of the authorized test inbox. This single destination is the only address supported by the Settings test action.
 
 If an invite email fails, check the SMTP quota, sender identity, redirects and Auth mail audit before resending. Do not share activation links or attempt to bind a conflicting existing account by email. The portal records provider acceptance separately from customer activation. Business messages remain queued or retry on temporary failure and stop after the configured bounds. Inbox delivery is confirmed in the approved inbox or by separately integrated provider delivery evidence.
+
+## Production staff invitation rollout
+
+Use the existing production Auth settings and official SMTP sender above. Preserve the current Site URL and allowlist `https://platinum-housing-solutions.vercel.app/admin/activate` as an exact redirect in **Authentication → URL Configuration**. The staff activation URL was added and verified in production on December 11, 2026 while preserving both existing redirects. Set the Supabase **Invite user** and **Magic Link** template bodies from [invite.html](../../supabase/templates/invite.html) and [magic_link.html](../../supabase/templates/magic_link.html). Each template chooses the staff branch for the exact activation redirect and retains the customer and default branches. Keep public signup disabled, leave TOTP enrollment and verification enabled, and confirm the Auth email OTP expiry is one hour. Verify the official Gmail sender, sender display name and SMTP account in the existing project. Set credentials only in the Supabase Auth interface.
+
+With the Edge switch closed, the function can be deployed independently.
+
+```bash
+PHS_PRODUCTION_REF=pidxyvgyetusvseioupp
+npm run supabase -- functions deploy staff-invitations --use-api --remote="$PHS_PRODUCTION_REF" --yes
+```
+
+After the [migration gate](DATABASE-MIGRATIONS.md#promotion-after-approval), verify delivery and activation with an owner-approved test inbox in isolation. Check wrong-email and reused links, the one-hour expiry, an expired or revoked invitation, no staff access before password and TOTP, and staff access after verified enrollment. Supabase accepts a send request before any inbox receipt can be confirmed. Check SMTP and invitation history if mail fails.
+
+Enable `PHS_STAFF_INVITATIONS_ENABLED` and production-only `VITE_STAFF_MANAGEMENT` after acceptance, with `PHS_INVITATION_SITE_ORIGIN` set to the existing Vercel production origin. A Super Administrator signs in with MFA, opens **Staff Management → Add staff member**, chooses **Operations administrator**, reviews the address, and clicks **Invite staff member**. This action is the authorization to send. The recipient confirms the email invitation, creates a password, and enrolls and verifies their authenticator before receiving staff access. Turning off either flag closes its corresponding invitation surface. Existing staff still use their established sign-in and recovery routes.

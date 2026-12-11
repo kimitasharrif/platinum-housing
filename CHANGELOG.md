@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added rollout-gated Staff Management with Super Administrator invitations, email and TOTP activation, profile and role controls, and invitation and activity history.
 - Added rollout-gated automatic customer invitations, portal activation and suspension, branded Supabase Auth mail templates, and scoped communications delivery history.
 - Added a gated Release 2 rental application workflow for eligible paid invoices, with save-and-resume, versioned acknowledgement, staff review, approved landlord verification tracking and customer lifecycle notices.
 - Added scoped portal billing lists and A4 invoice downloads, case messages using approved templates, date-filtered operations reports with A4 and CSV exports, authorized staff role management, and an opt-in notification outbox with disabled transactional delivery.
@@ -34,6 +35,7 @@
 
 ### Security
 
+- Pending staff receive no grants. Suspension and session revocation immediately remove staff access, and the management interface protects existing Super Administrators.
 - Specified role isolation, staff MFA, restricted verification, and data-handling gates for future releases.
 - Screening now requires a valid client address from the configured gateway header. It canonicalizes the address before applying keyed rate limits and rejects missing or invalid values before calling backend dependencies. Hosted gateway attribution remains an activation gate.
 - Hosted screening routes through an authenticated Vercel relay. Verified signed delivery with intake closed, rejection of unsigned direct requests, both database rate limits and restricted data access. The relay sends a keyed client fingerprint to Supabase.

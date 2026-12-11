@@ -44,3 +44,4 @@ export const screeningConfig = {
 export const rentalApplicationsEnabled = env.VITE_RENTAL_APPLICATIONS === 'true'
 export const releaseOperationsEnabled = env.VITE_RELEASE_2_OPERATIONS === 'true'
 export const customerInvitationsEnabled = env.VITE_CUSTOMER_INVITATIONS === 'true'
+export const staffManagementEnabled = env.VITE_STAFF_MANAGEMENT === 'true'
