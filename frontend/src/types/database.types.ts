@@ -684,6 +684,12 @@ isOneToOne: false
 { Args: { p_user: string; p_role: string; p_grant: boolean; p_name?: string }; Returns: boolean },
 "notification_email_preference":
 { Args: { p_enabled?: boolean }; Returns: boolean },
+"customer_invitation_manage":
+{ Args: { p_customer: string; p_action?: string; p_request?: string; p_case?: string; p_confirmed?: boolean }; Returns: Json },
+"customer_portal_activate":
+{ Args: { p_accept?: boolean }; Returns: Json },
+"communication_settings":
+{ Args: { p_test?: boolean }; Returns: Json },
 "case_messages_read":
 { Args: { p_staff: boolean; p_case: string }; Returns: Json },
 "case_messages_send":

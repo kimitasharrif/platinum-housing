@@ -1,0 +1,16 @@
+Platinum Housing Solutions
+
+Reset your password
+
+Hello,
+
+A password reset was requested for your Platinum Housing Solutions account. Open the link in the browser where you requested the reset.
+
+Reset your password
+{{ .ConfirmationURL }}
+
+If you did not request a reset, you can ignore this email.
+Keep your link and passwords private.
+
+Support: platinumhousingsolutions@gmail.com
+Privacy: https://platinum-housing-solutions.vercel.app/privacy-policy

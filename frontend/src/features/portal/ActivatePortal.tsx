@@ -1,0 +1,102 @@
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Button } from '../../components/ui/Button'
+import { supabase } from '../../lib/supabase'
+import { Field } from '../admin/AdminReleaseUi'
+import { PageHeading, Panel, RecordLink } from '../admin/AdminUi'
+
+type Step = 'verify' | 'password' | 'unavailable' | 'expired' | 'accepted'
+function inviteToken() {
+  const fragment = new URLSearchParams(location.hash.slice(1))
+  const value = fragment.get('token')
+  const type = fragment.get('type') === 'invite' ? 'invite' as const : 'email' as const
+  return value && /^[A-Za-z0-9_-]{20,256}$/.test(value) ? { value,type } : null
+}
+
+async function activationState(accept = false) {
+  const response = await supabase?.rpc('customer_portal_activate',{ p_accept:accept })
+  if (response?.error) throw response.error
+  const data = response?.data
+  return data && typeof data==='object' && 'state' in data ? data.state : null
+}
+
+export function ActivatePortal() {
+  const navigate = useNavigate()
+  const [token,setToken] = useState(inviteToken)
+  const [step,setStep] = useState<Step>('verify')
+  const [pending,setPending] = useState(false)
+  const [error,setError] = useState('')
+
+  async function verify() {
+    if (!supabase || pending) return
+    setPending(true); setError('')
+    try {
+      if (token) {
+        const { error } = await supabase.auth.verifyOtp({ token_hash:token.value,type:token.type })
+        if (error) {
+          if (error.code==='otp_expired') {
+            setToken(null)
+            history.replaceState(history.state,'',location.pathname)
+            // A used token may have opened this account on this browser before activation completed.
+            const current = await activationState().catch(() => null)
+            setStep(current==='accepted' ? 'accepted' : 'expired')
+          } else setError('The email could not be verified. Check your connection or ask the housing team for a new link.')
+          return
+        }
+        setToken(null)
+        history.replaceState(history.state,'',location.pathname)
+      }
+      const status = await activationState()
+      if (status==='pending') setStep('password')
+      else if (status==='accepted') setStep('accepted')
+      else if (status==='expired') setStep('expired')
+      else if (status==='sending') setError('The invitation is still being processed. Try again shortly.')
+      else setStep('unavailable')
+    } catch { setError('This invitation could not be verified. Try again or check with the housing team.') }
+    finally { setPending(false) }
+  }
+
+  async function finish(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!supabase || pending) return
+    const form = new FormData(event.currentTarget)
+    const password = String(form.get('password') ?? '')
+    if (password.length < 12 || password.length > 128) { setError('Choose a password of 12 to 128 characters.'); return }
+    if (password!==form.get('confirmation')) { setError('The passwords do not match.'); return }
+    setPending(true); setError('')
+    try {
+      const state = await activationState()
+      if (state==='accepted') { setStep('accepted'); return }
+      if (state!=='pending') { setStep(state==='expired'?'expired':'unavailable'); return }
+      const changed = await supabase.auth.updateUser({ password })
+      const email = changed.data.user?.email
+      if (changed.error || !email) { setError('This password could not be saved. Try a different, unique password.'); return }
+      const signedIn = await supabase.auth.signInWithPassword({ email,password })
+      if (signedIn.error) throw new Error('Password sign-in unavailable')
+      if (await activationState(true)!=='accepted') throw new Error('Activation unavailable')
+      navigate('/portal',{ replace:true })
+    } catch { setError('Activation could not be confirmed. Retry or contact the housing team.') }
+    finally { setPending(false) }
+  }
+
+  return <div className="mx-auto max-w-md"><PageHeading title="Activate your customer portal" /><Panel>
+    {step==='verify' && <div className="grid gap-4">
+      <p>Verify your invitation so you can set a password and view your housing updates.</p>
+      <Button variant="navy" onClick={() => void verify()} disabled={pending || !supabase}>{pending?'Verifying…':'Verify invitation'}</Button>
+      <RecordLink to="/portal/login">Return to sign-in</RecordLink>
+    </div>}
+    {step==='password' && <form className="grid gap-4" onSubmit={finish}>
+      <p>Choose a unique password with at least 12 characters.</p>
+      <Field label="New password"><input className="admin-input" name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required /></Field>
+      <Field label="Confirm password"><input className="admin-input" name="confirmation" type="password" autoComplete="new-password" minLength={12} maxLength={128} required /></Field>
+      <Button variant="navy" type="submit" disabled={pending}>{pending?'Activating…':'Activate and open portal'}</Button>
+    </form>}
+    {step==='accepted' && <div className="grid gap-4"><p role="status">This account is already active.</p><RecordLink to="/portal">Open the portal</RecordLink></div>}
+    {(step==='unavailable' || step==='expired') && <div className="grid gap-4">
+      <p role="alert">{step==='expired' ? 'This invitation has expired or was already used.' : 'This invitation is unavailable or was revoked.'}</p>
+      <p>Contact the housing team for a replacement invitation, or sign in if your account is active.</p><RecordLink to="/portal/login">Return to sign-in</RecordLink>
+    </div>}
+    {error && <p className="mt-3 text-error" role="alert">{error}</p>}
+  </Panel></div>
+}

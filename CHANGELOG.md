@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added rollout-gated automatic customer invitations, portal activation and suspension, branded Supabase Auth mail templates, and scoped communications delivery history.
 - Added a gated Release 2 rental application workflow for eligible paid invoices, with save-and-resume, versioned acknowledgement, staff review, approved landlord verification tracking and customer lifecycle notices.
 - Added scoped portal billing lists and A4 invoice downloads, case messages using approved templates, date-filtered operations reports with A4 and CSV exports, authorized staff role management, and an opt-in notification outbox with disabled transactional delivery.
 - Published privacy policy draft version `1.0.0` at `/privacy-policy` for owner review with indexing disabled. Verified direct navigation, refresh and footer links on desktop and mobile.

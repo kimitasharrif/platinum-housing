@@ -59,3 +59,25 @@ npm run supabase -- functions list --remote="$PHS_PRODUCTION_REF"
 Use Supabase-managed runtime credentials for `submit-screening`. Rotation and retirement of the previously exposed key require owner confirmation. Record only the confirmation, never the key. [Environment inventory](ENVIRONMENT-VARIABLES.md) · [Supabase key rotation](https://supabase.com/docs/guides/security/rotate-leaked-api-keys)
 
 Keep `PHS_SCREENING_ACCEPTING=false` and `VITE_SCREENING_LIVE=false` while the notice is a draft or hosted security checks remain open. After approval and hosted acceptance, set the approved notice version, then open the backend and redeploy the Vercel frontend with live screening enabled. To close intake immediately, set the backend switch to `false`; then set the Vercel flag to `false` and redeploy. Use an authorized submission to verify the receipt, administrative inbox, dashboard and notifications once the approved workflow is enabled.
+
+## Production Auth email and invitations
+
+In Supabase project `pidxyvgyetusvseioupp`, open **Authentication → Emails → SMTP Settings** and enable custom SMTP. Use these settings. [Supabase SMTP guide](https://supabase.com/docs/guides/auth/auth-smtp) · [Google SMTP on Supabase](https://supabase.com/kb/troubleshooting/using-google-smtp-with-supabase-custom-smtp-ZZzU4Y)
+
+| Setting | Production value |
+| --- | --- |
+| Sender display name | Platinum Housing Solutions |
+| Sender address and SMTP username | `platinumhousingsolutions@gmail.com` |
+| SMTP host and port | `smtp.gmail.com`, `587` |
+| Encryption | STARTTLS |
+| SMTP password | Owner enters the Google app password directly into protected Supabase settings |
+
+Keep public signup disabled and require email confirmation. Enable the email provider and magic-link capability for resending to a reserved account that already verified ownership. In **Authentication → URL Configuration** set Site URL to `https://platinum-housing-solutions.vercel.app` and allowlist exactly `/portal/activate`, `/portal/accept-invite`, `/portal/reset-password` and `/admin/reset-password` on that origin. Set Auth email OTP expiry to 3600 seconds and verify the hosted password policy requires at least 12 characters. A protected routing alias must not be used as a mail redirect. [Supabase Auth templates](https://supabase.com/docs/guides/auth/auth-email-templates)
+
+In **Authentication → Emails → Templates**, use the versioned [HTML templates](../../supabase/templates) for Invite user (`invite.html`), Magic link (`magic_link.html`), Confirm signup (`confirmation.html`), Reset password (`recovery.html`), Change email (`email_change.html`) and applicable security notifications (`security_notification.html`). Match each subject to its heading. HTML includes a text link fallback and image alt text. The matching `.txt` versions are available for transports supporting a separate MIME text part. Preserve the Supabase variables and disable click tracking. Recovery uses the native confirmation URL and existing PKCE callback. Preview the active copies before sending live messages.
+
+After migration review, approval and authorized inbox confirmation, deploy the Edge Function with `PHS_INVITATION_SITE_ORIGIN=https://platinum-housing-solutions.vercel.app`. Keep `PHS_CUSTOMER_INVITATIONS_ENABLED=false` until the redirects and templates have been saved and the approved sender configured. For scoped acceptance set that Edge switch to `true`, use only the authorized test inbox, and enable `VITE_CUSTOMER_INVITATIONS=true` on the verified Vercel deployment. Preserve all existing screening environment settings. Check email submission, SMTP receipt in the inbox, cross-device activation, expired/revoked links, suspension/restoration and password recovery. [Migration runbook](DATABASE-MIGRATIONS.md)
+
+Business notifications use the existing separate Resend worker. Gmail is the official Auth sender and business reply-to address. For business email, use a sender address authorized by the transactional provider and approve the domain and recipients separately. Do not enable the worker or `ops.email_delivery_configuration.enabled` until consent, sender, scheduling and delivery acceptance are in place. The operator may set `test_recipient` to the verified Auth identity of the authorized test inbox. This single destination is the only address supported by the Settings test action.
+
+If an invite email fails, check the SMTP quota, sender identity, redirects and Auth mail audit before resending. Do not share activation links or attempt to bind a conflicting existing account by email. The portal records provider acceptance separately from customer activation. Business messages remain queued or retry on temporary failure and stop after the configured bounds. Inbox delivery is confirmed in the approved inbox or by separately integrated provider delivery evidence.

@@ -13,6 +13,7 @@ import { ApplicationDetail, ApplicationList, ApplicationOverview } from '../appl
 import { PortalBillingSection, PortalProfile } from './PortalSections'
 import { InvoicePdfButton } from './InvoicePdfButton'
 import { CaseMessages } from './CaseMessages'
+import { ActivatePortal } from './ActivatePortal'
 
 type Notice = { id: string; kind: string; entity_id: string | null; created_at: string; read_at: string | null }
 type Summary = {
@@ -75,8 +76,7 @@ function Login({ invite }: { invite: string | null }) {
     const email = formText(form, 'email')
     try {
       if (recovery) {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/portal/reset-password' })
-        if (error && ![400, 404, 429].includes(error.status ?? 0)) throw error
+        await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/portal/reset-password' }).catch(() => undefined)
         setMessage('If password recovery is available for this address, you will receive an email.')
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password: String(form.get('password') ?? '') })
@@ -338,5 +338,7 @@ function PortalAccess() {
 }
 
 export default function PortalRoutes() {
-  return <Routes><Route path="reset-password" element={<ResetPassword />} /><Route path="*" element={<PortalAccess />} /></Routes>
+  return <Routes><Route path="reset-password" element={<ResetPassword />} />
+    <Route path="activate" element={<Shell><ActivatePortal /></Shell>} />
+    <Route path="*" element={<PortalAccess />} /></Routes>
 }

@@ -5,12 +5,17 @@ const subjects = {
   screening_reviewed: 'Screening update',
   housing_opportunity: 'Housing opportunity update',
   quote_published: 'New service quotation',
+  quote_accepted: 'Service quotation update',
   invoice_issued: 'New service invoice',
+  payment_recorded: 'Service payment received for review',
+  payment_verified: 'Service payment verified',
+  payment_adjusted: 'Service payment status changed',
   invoice_paid: 'Service payment update',
   application_available: 'Rental application available',
   application_information_requested: 'Action requested for your rental application',
   application_status_updated: 'Rental application update',
   application_landlord_decision: 'Rental application decision available',
+  delivery_test: 'Email delivery test',
 } as const
 
 type Kind = keyof typeof subjects

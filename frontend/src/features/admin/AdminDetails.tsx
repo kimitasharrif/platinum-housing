@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
-import { releaseOperationsEnabled } from '../../lib/supabase'
+import { customerInvitationsEnabled, releaseOperationsEnabled } from '../../lib/supabase'
 import type { Json } from '../../types/database.types'
 import { moveTimes, normalizePhone, stateLabels } from '../screening/screening.validation'
 import { useAdminAuth } from './admin-auth-context'
@@ -10,6 +10,8 @@ import { prepareCustomerInvite, useAdminQuery, uuidPattern } from './admin-data'
 import type { CaseDetail, CustomerDetail, ScreeningDetail, StaffMember } from './admin-data'
 import { ActivityList, Badge, CommandDialog, Facts, LoadState, Notes, PageHeading, Panel, RecordLink } from './AdminUi'
 import { dateTime, dollars, statusLabel } from './admin-format'
+
+import { CustomerPortalCard } from './CustomerPortalCard'
 
 const field = (form: FormData, key: string) => String(form.get(key) ?? '').trim()
 
@@ -130,7 +132,7 @@ export function CustomerDetailPage() {
       <Button variant="navy" onClick={() => setDialog({ title: 'Edit customer contact', action: 'customer.update',
         format: (f) => ({ firstName: field(f, 'firstName'), lastName: field(f, 'lastName'), email: field(f, 'email'),
           phone: normalizePhone(field(f, 'phone')) || field(f, 'phone'), preference: field(f, 'preference'),
-          status: field(f, 'status'), expectedUpdatedAt: row.updated_at }),
+          status: field(f, 'status') || row.status, expectedUpdatedAt: row.updated_at }),
         children: <>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-2 text-sm font-semibold text-navy">First name<input className="admin-input" name="firstName" maxLength={80} defaultValue={row.first_name} required /></label>
@@ -141,17 +143,17 @@ export function CustomerDetailPage() {
           <label className="grid gap-2 text-sm font-semibold text-navy">Contact preference<select className="admin-input" name="preference" defaultValue={row.preference}>
             <option value="email">Email</option><option value="phone">Phone</option><option value="sms">Text message</option>
           </select></label>
-          <label className="grid gap-2 text-sm font-semibold text-navy">Customer status<select className="admin-input" name="status" defaultValue={row.status}>
+          <label className="grid gap-2 text-sm font-semibold text-navy">Customer status<select className="admin-input" name="status" defaultValue={row.status} disabled={customerInvitationsEnabled && row.status !== 'provisional'}>
             <option value="provisional">Provisional</option><option value="active">Active</option><option value="inactive">Inactive</option>
           </select></label>
         </>,
       })}>Edit contact</Button>
       <Button variant="outline" onClick={() => setDialog({ title: 'Add customer note', action: 'customer.note',
         children: <Area label="Private internal note" />, format: (f) => ({ note: field(f, 'note') }) })}>Add note</Button>
-      {row.status === 'provisional' && row.email && auth.access?.permissions.includes('customers.invite') &&
+      {!customerInvitationsEnabled && row.status === 'provisional' && row.email && auth.access?.permissions.includes('customers.invite') &&
         <Button variant="outline" onClick={() => setPreparingInvitation(true)}>Prepare portal invitation</Button>}
     </PageHeading>
-    {invitation?.customerId === id && <div className="mb-4"><Panel title="Portal invitation ready">
+    {!customerInvitationsEnabled && invitation?.customerId === id && <div className="mb-4"><Panel title="Portal invitation ready">
       <p className="mb-3 text-sm text-muted">Send this link through the approved customer channel. The invitation expires after 24 hours.</p>
       <label className="grid gap-1.5 text-sm font-semibold text-navy">Invitation link<input className="admin-input" value={invitation.href}
         readOnly onFocus={(event) => event.currentTarget.select()} /></label>
@@ -160,6 +162,7 @@ export function CustomerDetailPage() {
       <Panel title="Contact information"><Facts items={[
         ['Email', row.email], ['Phone', row.phone], ['Contact preference', row.preference], ['Last updated', dateTime(row.updated_at)],
       ]} /></Panel>
+      {customerInvitationsEnabled && auth.access?.permissions.includes('customers.invite') && <CustomerPortalCard key={id} customer={row} />}
       <Panel title="Private notes"><Notes notes={row.notes} /></Panel>
       <Panel title="Screening history">
         {row.screenings.length ? <ul className="divide-y divide-line text-sm">{row.screenings.map((screening) => <li className="flex flex-wrap justify-between gap-2 py-3" key={screening.id}>
@@ -174,7 +177,7 @@ export function CustomerDetailPage() {
       <Panel title="Profile activity"><ActivityList activity={row.activity} /></Panel>
     </div>
     <DialogAction config={dialog} id={id} close={() => setDialog(null)} done={query.reload} />
-    {preparingInvitation && <CommandDialog title="Prepare portal invitation" action="customer.invite" id={id} run={prepareCustomerInvite}
+    {!customerInvitationsEnabled && preparingInvitation && <CommandDialog title="Prepare portal invitation" action="customer.invite" id={id} run={prepareCustomerInvite}
       format={(form) => field(form, 'authId')} submitLabel="Prepare invitation" onClose={() => setPreparingInvitation(false)}
       onDone={(invitationId) => {
         if (invitationId) {

@@ -29,6 +29,8 @@ Create the type directory during M02 and verify regeneration yields no diff in C
 
 The Release 2 batch is `20261210090400_rental_applications.sql`, `20261210090500_reporting_and_staff.sql` and `20261210090600_notification_outbox.sql`. The existing production project stays on the seven Release 1 versions until the owner approves these additive migrations. Review the dry run and isolated replay evidence, confirm a recovery checkpoint, and keep `VITE_RENTAL_APPLICATIONS` and `VITE_RELEASE_2_OPERATIONS` off until the applicable policy and hosted authorization checks are in place. The email outbox starts disabled and requires separately approved sender configuration and isolated delivery tests.
 
+The invitation batch adds `20261211090100_customer_invitation_delivery.sql` and `20261211090200_communications_management.sql`. Standard production dry run includes the previous three unapplied Release 2 migrations. Review and approve the complete five-migration batch before a production push. Keep both automatic invitation switches off until Gmail SMTP, redirect and hosted activation acceptance. [Auth email setup](SUPABASE-SETUP.md#production-auth-email-and-invitations)
+
 From the repository root in Git Bash, confirm the CLI banner identifies production `pidxyvgyetusvseioupp` on each linked command. Stop if it points anywhere else.
 
 ```bash

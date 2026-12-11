@@ -1,0 +1,16 @@
+Platinum Housing Solutions
+
+Confirm an email address change
+
+Hello,
+
+An email address change was requested for your Platinum Housing Solutions account.
+
+Verify this email address
+{{ .ConfirmationURL }}
+
+Contact support if you did not request this change.
+Keep your link and passwords private.
+
+Support: platinumhousingsolutions@gmail.com
+Privacy: https://platinum-housing-solutions.vercel.app/privacy-policy

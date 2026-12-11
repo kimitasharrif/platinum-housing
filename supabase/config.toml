@@ -28,6 +28,8 @@ additional_redirect_urls = [
   "http://127.0.0.1:5173/portal/reset-password",
   "http://localhost:5173/portal/accept-invite",
   "http://127.0.0.1:5173/portal/accept-invite",
+  "http://localhost:5173/portal/activate",
+  "http://127.0.0.1:5173/portal/activate",
 ]
 enable_signup = false
 enable_anonymous_sign_ins = false
@@ -41,4 +43,7 @@ verify_enabled = true
 verify_jwt = false
 
 [functions.send-notifications]
+verify_jwt = false
+
+[functions.customer-invitations]
 verify_jwt = false

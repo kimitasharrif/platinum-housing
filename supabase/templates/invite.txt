@@ -1,0 +1,16 @@
+Platinum Housing Solutions
+
+Your customer portal invitation
+
+Hello,
+
+You are invited to the Platinum Housing Solutions customer portal. Verify your email and create a password to see your housing case, next steps, and messages.
+
+Activate your portal
+{{ if eq .RedirectTo "https://platinum-housing-solutions.vercel.app/portal/activate" }}{{ .SiteURL }}/portal/activate#token={{ .TokenHash }}&type=invite{{ else }}{{ .ConfirmationURL }}{{ end }}
+
+This single-use activation link expires in one hour.
+Keep your link and passwords private.
+
+Support: platinumhousingsolutions@gmail.com
+Privacy: https://platinum-housing-solutions.vercel.app/privacy-policy

@@ -1,0 +1,16 @@
+Platinum Housing Solutions
+
+Confirm your email address
+
+Hello,
+
+Please verify that this email belongs to you before continuing with your Platinum Housing Solutions account.
+
+Confirm email address
+{{ if eq .RedirectTo "https://platinum-housing-solutions.vercel.app/portal/activate" }}{{ .SiteURL }}/portal/activate#token={{ .TokenHash }}{{ else }}{{ .ConfirmationURL }}{{ end }}
+
+Your link is for one-time use and expires after one hour.
+Keep your link and passwords private.
+
+Support: platinumhousingsolutions@gmail.com
+Privacy: https://platinum-housing-solutions.vercel.app/privacy-policy

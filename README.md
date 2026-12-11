@@ -12,6 +12,7 @@ The React/Vite homepage is available without environment configuration. Producti
 - [Next milestone and delivery order](docs/releases/RELEASE-1.0.0.md)
 - [Contributing](CONTRIBUTING.md) and [engineering instructions](AGENTS.md)
 - [Security and private reporting](SECURITY.md)
+- [Customer invitations, Gmail SMTP and email delivery](docs/operations/SUPABASE-SETUP.md#production-auth-email-and-invitations)
 
 From the repository root:
 

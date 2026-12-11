@@ -29,7 +29,8 @@ const handler = client && createEmailWorker({
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
       headers: { Authorization: 'Bearer ' + providerKey, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
-      body: JSON.stringify({ from: sender, to: [to], subject, text }),
+      body: JSON.stringify({ from: 'Platinum Housing Solutions <' + sender + '>',
+        reply_to: 'platinumhousingsolutions@gmail.com', to: [to], subject, text }),
     })
     if (response.status === 429 || response.status >= 500) return { status: 'retry' }
     if (!response.ok) return { status: 'failed' }

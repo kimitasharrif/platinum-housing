@@ -1,0 +1,16 @@
+Platinum Housing Solutions
+
+Verify your portal invitation
+
+Hello,
+
+Use your secure link to verify this email and set a password for the Platinum Housing Solutions portal.
+
+Continue secure setup
+{{ if eq .RedirectTo "https://platinum-housing-solutions.vercel.app/portal/activate" }}{{ .SiteURL }}/portal/activate#token={{ .TokenHash }}{{ else }}{{ .ConfirmationURL }}{{ end }}
+
+Your link is for one-time use and expires after one hour.
+Keep your link and passwords private.
+
+Support: platinumhousingsolutions@gmail.com
+Privacy: https://platinum-housing-solutions.vercel.app/privacy-policy
