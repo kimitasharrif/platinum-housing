@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { useParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
-import { supabase } from '../../lib/supabase'
+import { staffManagementEnabled, supabase } from '../../lib/supabase'
 import type { Json } from '../../types/database.types'
 import { AdminDataError, runStaffCommand, useAdminQuery, useReleasePage, uuidPattern } from './admin-data'
 import type { Page } from './admin-data'
@@ -35,8 +35,10 @@ const activityLabels: Record<string, string> = {
   'staff.restore': 'Account reactivated', 'staff.revoke': 'Invitation revoked', 'staff.revoke_sessions': 'Staff sessions revoked',
 }
 const roleName = (roles: StaffRole[], role: string) => roles.find(item => item.code === role)?.label ?? statusLabel(role)
+const deliveryNotice = 'Staff invitations are paused. The official Gmail SMTP sender and activation emails must be verified before sending or resending.'
 
 async function inviteStaff(_action: string, id: string | null, profile: Json, request: string) {
+  if (!staffManagementEnabled) throw new AdminDataError(deliveryNotice)
   if (!supabase) throw new AdminDataError('Staff invitations are unavailable.')
   const { data, error } = await supabase.functions.invoke<{ state: string }>('staff-invitations', {
     body: id ? { request, staff: id } : { request, profile }, timeout: 20_000,
@@ -67,10 +69,23 @@ function ProfileFields({ staff }: { staff?: StaffDetail }) {
 }
 
 function RoleField({ roles, current }: { roles: StaffRole[]; current?: string }) {
-  return <Field label="Role"><select className="admin-input" name="role" defaultValue={current ?? ''} required>
+  const [selection, setSelection] = useState(current ?? '')
+  const selected = roles.find(role => role.code === selection && role.code !== 'super_admin')
+  return <>
+    <Field label="Role"><select className="admin-input" name="role" value={selection} onChange={event => setSelection(event.target.value)} required>
     <option value="" disabled>Select a staff role</option>
     {roles.filter(role => role.code !== 'super_admin').map(role => <option value={role.code} key={role.code}>{role.label}</option>)}
-  </select></Field>
+    </select></Field>
+    <div aria-live="polite" className="text-sm text-navy">
+      {selection === 'admin' && <p>Administrator access covers assigned screening requests, customers and cases. Only Super Administrators can manage staff.</p>}
+      {selection === 'finance_officer' && <p>Finance officers record payments and verify payments recorded by someone else.</p>}
+      {selected && <details className="mt-2">
+        <summary className="cursor-pointer font-semibold">Review permissions for {selected.label}</summary>
+        <ul className="mt-2 list-disc pl-5">{selected.permissions.map(permission =>
+          <li key={permission.code}>{permission.description}</li>)}</ul>
+      </details>}
+    </div>
+  </>
 }
 
 function profileFrom(form: FormData) {
@@ -106,6 +121,7 @@ export function StaffManagement() {
       {directory && <Button variant="navy" onClick={() => { setKnownRoles(directory.roles); setFeedback(''); setDialog(true) }}>Add staff member</Button>}
     </PageHeading>
     {feedback && <p className="mb-4" role="status">{feedback}</p>}
+    {directory && !staffManagementEnabled && <p className="mb-4" role="status">{deliveryNotice}</p>}
     {directory && <div className="mb-4"><Panel><Facts items={[
       ['Total staff',directory.counts.total],['Active staff',directory.counts.active],
       ['Pending invitations',directory.counts.pending],['Suspended staff',directory.counts.suspended],
@@ -138,9 +154,10 @@ export function StaffManagement() {
       </nav>}
     </Panel>
     {dialog && <CommandDialog title="Add staff member" action="invite" id={null} submitLabel="Invite staff member"
-      run={inviteStaff} format={form => ({ ...profileFrom(form),email:formText(form,'email'),role:formText(form,'role') })}
+      submitDisabled={!staffManagementEnabled} run={inviteStaff} format={form => ({ ...profileFrom(form),email:formText(form,'email'),role:formText(form,'role') })}
       onDone={state => { setFeedback(inviteMessage(state)); close() }} onClose={close}>
       <ProfileFields /><RoleField roles={roles} />
+      {!staffManagementEnabled && <p role="status" className="text-sm font-semibold text-navy">{deliveryNotice}</p>}
       <p className="text-sm text-muted">The invitation expires after one hour. The staff member must set a password and enroll an authenticator before access is granted.</p>
     </CommandDialog>}
   </>
@@ -171,7 +188,8 @@ export function StaffDetailPage() {
   const available: Action[] = ['edit','role']
   if (staff?.status === 'active') available.push('suspend','revoke_sessions')
   if (staff?.status === 'suspended') available.push('restore')
-  if (staff?.status === 'revoked' || staff?.status === 'pending') available.push('invite')
+  const canResend = staff?.status === 'revoked' || staff?.status === 'pending'
+  if (canResend && staffManagementEnabled) available.push('invite')
   if (staff?.status === 'pending') available.push('revoke')
   function close() { setAction(undefined); query.reload() }
   return <>
@@ -198,6 +216,7 @@ export function StaffDetailPage() {
         {staff.status !== 'active' && <p className="text-sm text-muted">These permissions apply after the account is active and MFA is verified.</p>}
       </Panel>
       <Panel title="Invitation history">
+        {canResend && !staffManagementEnabled && <p role="status">{deliveryNotice}</p>}
         {!staff.history.length && <p>No invitations have been recorded.</p>}
         <ul className="divide-y divide-line">{staff.history.map(invitation => <li key={invitation.created_at} className="py-2 text-sm">
           <strong>{invitationStates[invitation.state] ?? statusLabel(invitation.state)}</strong>

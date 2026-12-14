@@ -4,6 +4,7 @@
 
 ### Added
 
+- Separated staff directory access from invitation delivery, added a Gmail readiness notice and made role permissions reviewable before inviting or changing staff.
 - Added rollout-gated Staff Management with Super Administrator invitations, email and TOTP activation, profile and role controls, and invitation and activity history.
 - Added rollout-gated automatic customer invitations, portal activation and suspension, branded Supabase Auth mail templates, and scoped communications delivery history.
 - Added a gated Release 2 rental application workflow for eligible paid invoices, with save-and-resume, versioned acknowledgement, staff review, approved landlord verification tracking and customer lifecycle notices.

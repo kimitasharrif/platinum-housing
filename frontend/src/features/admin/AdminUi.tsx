@@ -81,7 +81,8 @@ export function ActivityList({ activity }: { activity: Activity[] }) {
   </li>)}</ul> : <p className="text-sm text-muted">No activity in your scope.</p>
 }
 
-export function CommandDialog({ title, action, id, children, submitLabel = 'Save', format, onDone, onClose, run = runAdminCommand }: {
+export function CommandDialog({ title, action, id, children, submitLabel = 'Save', submitDisabled, format, onDone, onClose, run = runAdminCommand }: {
+  submitDisabled?: boolean
   title: string; action: string; id: string | null; children: ReactNode; submitLabel?: string
   format: (form: FormData) => Json; onDone: (id?: string) => void; onClose: () => void
   run?: typeof runAdminCommand
@@ -101,7 +102,7 @@ export function CommandDialog({ title, action, id, children, submitLabel = 'Save
   }, [])
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending.current) return
+    if (pending.current || submitDisabled) return
     let payload: Json
     try { payload = format(new FormData(event.currentTarget)) }
     catch { setError('Check the entered values and try again.'); return }
@@ -125,7 +126,7 @@ export function CommandDialog({ title, action, id, children, submitLabel = 'Save
         onClick={() => dialog.current?.close()}><X size={19} aria-hidden="true" /></button>
       {children}
       {error && <p role="alert" className="text-sm font-semibold text-error">{error}</p>}
-      <div className="flex flex-wrap gap-2"><Button type="submit" variant="navy" disabled={busy}>{busy ? 'Saving…' : submitLabel}</Button>
+      <div className="flex flex-wrap gap-2"><Button type="submit" variant="navy" disabled={busy || submitDisabled}>{busy ? 'Saving…' : submitLabel}</Button>
         <Button variant="text" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</Button></div>
     </form>
   </dialog>

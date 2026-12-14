@@ -8,7 +8,7 @@ import { runAdminCommand, useAdminQuery } from './admin-data'
 import { RecordLink } from './AdminUi'
 import { dateTime } from './admin-format'
 import { staffHome } from './auth-state'
-import { rentalApplicationsEnabled, releaseOperationsEnabled, staffManagementEnabled } from '../../lib/supabase'
+import { rentalApplicationsEnabled, releaseOperationsEnabled } from '../../lib/supabase'
 
 const navigation = [
   { label: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard, permissions: ['dashboard.read'] },
@@ -29,9 +29,7 @@ const navigation = [
   ...(releaseOperationsEnabled ? [
     { label: 'Operations reports', path: '/admin/reports', icon: ListChecks, permissions: ['reports.read'] },
   ] : []),
-  ...(staffManagementEnabled ? [
-    { label: 'Staff Management', path: '/admin/users', icon: ContactRound, permissions: ['staff.manage'] },
-  ] : []),
+  { label: 'Staff Management', path: '/admin/users', icon: ContactRound, permissions: ['staff.manage'] },
   { label: 'Settings', path: '/admin/settings', icon: Settings2, permissions: ['settings.manage', 'catalog.manage'] },
   { label: 'Audit history', path: '/admin/audit', icon: ClipboardList, permissions: ['audit.read'] },
 ]

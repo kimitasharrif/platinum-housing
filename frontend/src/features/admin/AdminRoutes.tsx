@@ -67,8 +67,8 @@ export default function AdminRoutes() {
       {rentalApplicationsEnabled && <Route path="applications/:id" element={<AdminGuard permission="applications.manage"><ApplicationDetail key="staff" staff /></AdminGuard>} />}
       {rentalApplicationsEnabled && <Route path="verification" element={<AdminGuard permission="applications.manage"><ApplicationList key="verification" staff verification /></AdminGuard>} />}
       {releaseOperationsEnabled && <Route path="reports" element={<AdminGuard permission="reports.read"><AdminReports /></AdminGuard>} />}
-      {staffManagementEnabled && <Route path="users" element={<AdminGuard permission="staff.manage"><StaffManagement /></AdminGuard>} />}
-      {staffManagementEnabled && <Route path="users/:id" element={<AdminGuard permission="staff.manage"><StaffDetailPage /></AdminGuard>} />}
+      <Route path="users" element={<AdminGuard permission="staff.manage"><StaffManagement /></AdminGuard>} />
+      <Route path="users/:id" element={<AdminGuard permission="staff.manage"><StaffDetailPage /></AdminGuard>} />
       {releaseOperationsEnabled && <Route path="cases/:id/messages" element={<AdminGuard permission="cases.manage"><CaseMessages staff /></AdminGuard>} />}
       <Route path="*" element={<><PageHeading title="Administration page unavailable" /><RecordLink to="/admin">Return to administration</RecordLink></>} />
     </Route>
