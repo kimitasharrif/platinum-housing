@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added gated service offer approvals with immutable quote pricing, deposit snapshots and customer-only offer links.
+- Added isolated Stripe Checkout with signed sandbox payment reconciliation, service bookings, durable reminder jobs and scoped dashboard counts.
+
 - Added an Integrations section for authorized supervisors with Auth configuration links, paused invitation guidance and existing business email diagnostics. Set the production Auth password minimum to 12 and added the customer recovery redirect.
 - Labeled newly submitted screening requests Pending and added a service-price estimate to the quotation draft form.
 

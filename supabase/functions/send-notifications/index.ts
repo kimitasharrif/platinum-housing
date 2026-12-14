@@ -45,5 +45,13 @@ const handler = client && createEmailWorker({
     if (error) throw Error('Unable to finish notification')
     return data === true
   },
+  async checkReminder(item) {
+    const args = { p_id: item.id, p_lease: item.lease_token }
+    const check = await client.rpc('notification_reminder_current', args)
+    if (check.error) return 'retry'
+    if (check.data === true) return 'current'
+    const cancel = await client.rpc('cancel_stale_offer_reminder', args)
+    return !cancel.error && cancel.data === true ? 'cancelled' : 'retry'
+  },
 })
 Deno.serve(handler || (() => Response.json({ error: 'Delivery unavailable' }, { status: 503 })))

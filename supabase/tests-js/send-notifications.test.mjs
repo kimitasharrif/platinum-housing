@@ -31,3 +31,18 @@ test('email worker sends minimal text with a stable idempotency key and handles 
   assert.deepEqual(await response.json(),{claimed:1,finalized:1})
   assert.deepEqual(attempts,['retry','sent'])
 })
+
+test('a stale payment reminder is cancelled before provider dispatch', async () => {
+  const worker = createEmailWorker({
+    workerSecret: secret, siteOrigin: origin,
+    claim: async () => [{ ...item, kind: 'service_offer_reminder' }],
+    checkReminder: async reminder => {
+      assert.equal(reminder.lease_token, item.lease_token)
+      return 'cancelled'
+    },
+    send: async () => assert.fail('A stale reminder must never be sent'),
+    finish: async () => assert.fail('The cancellation already finalized the reminder'),
+  })
+  const response = await worker(request('Bearer ' + secret))
+  assert.deepEqual(await response.json(), { claimed: 1, finalized: 1 })
+})

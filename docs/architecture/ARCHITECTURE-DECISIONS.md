@@ -19,4 +19,6 @@ Accepted decisions reflect the current delivery directive. Proposed decisions re
 
 | ADR-013 | Implemented in part | December 14, 2026. PHS-AUTH-003, PHS-COM-001 and PHS-DEP-003. Surface rollout readiness through Settings and use the existing authenticated Supabase control plane for Auth SMTP and template configuration. | The application has no Supabase management token or SMTP credential editor. Existing business email diagnostics use current RPC grants. Frontend flags describe availability of website controls. Hosted delivery requires separate provider evidence. |
 
+| ADR-014 | Implemented in part, gated | December 15, 2026. PHS-FIN-001, PHS-PAY-002 and PHS-NTF-002. Extend the existing quote, invoice and ledger for service offers and sandbox payments. Use a hashed, customer-bound link and store booking state separately from financial settlement. | Legacy quotes retain their publish path. Manual payments still require a separate verifier. Stripe sandbox events use a service-only entry point and event and provider identity uniqueness. Successful refunds and disputes require additional reconciliation before any live configuration. |
+
 For new decisions record date, owner, alternatives, security and compatibility impact, and affected tracker IDs. Link final implementation from the tracker.

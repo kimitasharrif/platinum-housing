@@ -84,6 +84,17 @@ If an invite email fails, check the SMTP quota, sender identity, redirects and A
 
 ## Production staff invitation rollout
 
+After controlled hosted email, activation and MFA acceptance, enable invitation delivery for the matching Vercel production build. Run these commands only after verifying the production project and flags. If a Vercel variable already exists, use `vercel env update` in place of `vercel env add`.
+
+```powershell
+npm.cmd run supabase -- secrets set --remote=pidxyvgyetusvseioupp --yes PHS_INVITATION_SITE_ORIGIN=https://platinum-housing-solutions.vercel.app PHS_STAFF_INVITATIONS_ENABLED=true PHS_CUSTOMER_INVITATIONS_ENABLED=true
+'true' | vercel env add VITE_STAFF_MANAGEMENT production
+'true' | vercel env add VITE_CUSTOMER_INVITATIONS production
+vercel redeploy $verifiedProductionDeploymentUrl --target production
+```
+
+Repeat readback with the same project before the owner sends the intended staff invitation from Staff Management. If acceptance fails, set both Edge and frontend invitation switches to false and redeploy. Use the current Git-integrated Vercel project.
+
 On December 14, 2026, the linked production project was updated to require a 12-character minimum for new passwords and allow `/portal/reset-password` alongside the existing staff recovery and both activation redirects. The configuration diff confirmed those were the only two changes. The app uses exact HTTPS destinations on the Vercel production origin.
 
 The owner must revoke the Gmail app password exposed in a screenshot in [Google App Passwords](https://myaccount.google.com/apppasswords). Generate a replacement only after revocation and enter it privately in the [production Supabase SMTP settings](https://supabase.com/dashboard/project/pidxyvgyetusvseioupp/auth/smtp). Set host `smtp.gmail.com`, port `587` with STARTTLS, and use the official Gmail address as both sender and username with display name Platinum Housing Solutions. Save the templates in [Auth email templates](https://supabase.com/dashboard/project/pidxyvgyetusvseioupp/auth/templates) after enabling SMTP. Verify staff activation, customer activation and both password recovery routes with approved test identities before switching on routine invitation sending. Use the respective Edge and production Vercel switches to stop sending if acceptance fails. See [the environment variable reference](ENVIRONMENT-VARIABLES.md).

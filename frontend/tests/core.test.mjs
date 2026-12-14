@@ -2,6 +2,18 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { authStage, protectedDestination, staffHome } from '../src/features/admin/auth-state.ts'
 import { normalizePhone, parseMoney, readScreening } from '../src/features/screening/screening.validation.ts'
+import { createOfferToken, hashOfferToken, offerTokenPattern } from '../src/lib/service-offer-link.ts'
+
+test('offer token hashing accepts only 32 random bytes encoded as lowercase hex', async () => {
+  const token = createOfferToken()
+  assert.match(token, offerTokenPattern)
+  assert.notEqual(token, createOfferToken())
+  const hash = await hashOfferToken(token)
+  assert.match(hash, offerTokenPattern)
+  assert.notEqual(hash, token)
+  assert.equal(await hashOfferToken(token), hash)
+  await assert.rejects(hashOfferToken('unexpected input'))
+})
 
 test('screening transmits notice 1.0.0 only with an explicit acknowledgement', () => {
   const form = new FormData()

@@ -622,6 +622,14 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
+            approve_service_offer: {
+              Args: { p_quote: string; p_version: number; p_request: string; p_token_hash: string }
+              Returns: Json
+            }
+            resolve_service_offer: { Args: { p_token_hash: string }; Returns: Json }
+            service_offer_payment_options: { Args: { p_quote: string }; Returns: Json }
+            service_invoice_details: { Args: { p_invoice: string }; Returns: Json }
+            service_offer_operations: { Args: Record<PropertyKey, never>; Returns: Json }
             "accept_quote":
 { Args: { "p_expected_version": number,"p_quote": string,"p_terms_version": string }; Returns: Json
                            },

@@ -1,0 +1,107 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path=public,extensions;
+select plan(33);
+insert into auth.users(id,email,email_confirmed_at) values
+ ('a5000000-0000-4000-8000-000000000001','application-staff@example.test',now()),
+ ('a5000000-0000-4000-8000-000000000002','application-finance@example.test',now()),
+ ('a5000000-0000-4000-8000-000000000003','application-tenant@example.test',now()),
+ ('a5000000-0000-4000-8000-000000000004','application-other@example.test',now()),
+ ('a5000000-0000-4000-8000-000000000005','application-operator@example.test',now());
+select ops.provision_staff('a5000000-0000-4000-8000-000000000001','super_admin','Application supervisor fixture',true);
+select ops.provision_staff('a5000000-0000-4000-8000-000000000002','finance_officer','Application finance fixture',true);
+insert into app.profiles(user_id,display_name) values
+ ('a5000000-0000-4000-8000-000000000003','Applicant fixture'),
+ ('a5000000-0000-4000-8000-000000000004','Other fixture');
+insert into app.customers(id,auth_user_id,first_name,last_name,email,phone,preference,status) values
+ ('a5000000-0000-4000-8000-000000000013','a5000000-0000-4000-8000-000000000003','Sample','Tenant','application-tenant@example.test','+12025550101','email','active'),
+ ('a5000000-0000-4000-8000-000000000014','a5000000-0000-4000-8000-000000000004','Other','Tenant','application-other@example.test',null,'email','active');
+insert into app.screening_requests(id,customer_id,prior_evictions,verifiable_income,budget_cents,bedrooms,city_or_area,move_timeframe,funds_status)
+ values('a5000000-0000-4000-8000-000000000021','a5000000-0000-4000-8000-000000000013',false,true,180000,1,'Example City','flexible','yes');
+insert into app.housing_cases(id,screening_id,assigned_to,status)
+ values('a5000000-0000-4000-8000-000000000031','a5000000-0000-4000-8000-000000000021','a5000000-0000-4000-8000-000000000001','matched');
+insert into app.landlords(id,display_name,state,verified_at,verified_by,verification_ref)
+ values('a5000000-0000-4000-8000-000000000041','Example landlord','active',now(),
+ 'a5000000-0000-4000-8000-000000000001','Fixture landlord authority');
+insert into app.properties(id,landlord_id,label,housing_type,address_line,city,region,postal_code,bedrooms,rent_cents,state,verified_at,verified_by,valid_until,verification_ref)
+ values('a5000000-0000-4000-8000-000000000042','a5000000-0000-4000-8000-000000000041','Example rental','apartment','1 Test Way','Example City','DC','20001',1,150000,'verified',now(),
+ 'a5000000-0000-4000-8000-000000000001',now()+interval '1 day','Fixture availability');
+insert into app.housing_matches(id,case_id,property_id,state,verified_at,presented_at,created_by,rationale)
+ values('a5000000-0000-4000-8000-000000000043','a5000000-0000-4000-8000-000000000031','a5000000-0000-4000-8000-000000000042','presented',now(),now(),'a5000000-0000-4000-8000-000000000001','Fixture rationale');
+
+select ops.configure_billing_policy('{"termsVersion":"offer-fixture","termsText":"Fixture only","manualMethod":"manual_transfer","paymentInstructions":"Fixture only"}');
+insert into app.quotes(id,case_id,match_id,created_by)
+values('a5000000-0000-4000-8000-000000000044','a5000000-0000-4000-8000-000000000031',
+  'a5000000-0000-4000-8000-000000000043','a5000000-0000-4000-8000-000000000001');
+insert into app.quote_items(quote_id,service_id,service_code,label,kind,unit_cents)
+select 'a5000000-0000-4000-8000-000000000044',id,code,label,kind,1 from app.service_catalog
+where code in ('STUDIO_1BR','INCOME_ASSISTANCE');
+
+create function pg_temp.approve(request_id uuid default 'a5000000-0000-4000-8000-000000000045') returns jsonb
+language sql as $$select public.approve_service_offer('a5000000-0000-4000-8000-000000000044',1,request_id,repeat('a',64))$$;
+
+set local role anon;
+select throws_ok($$select public.resolve_service_offer(repeat('a',64))$$,'42501',null,'anonymous cannot resolve');
+reset role;
+set local role authenticated;
+set local request.jwt.claims='{"sub":"a5000000-0000-4000-8000-000000000001","aal":"aal1"}';
+select throws_ok($$select pg_temp.approve()$$,'42501',null,'approval requires staff MFA');
+set local request.jwt.claims='{"sub":"a5000000-0000-4000-8000-000000000001","aal":"aal2"}';
+select throws_ok($$select pg_temp.approve()$$,'23514',null,'policy defaults disabled');
+reset role;
+update ops.service_offer_policy set enabled=true,terms_version='offer-fixture',deposit_kind='percentage',deposit_value=2000;
+set local role authenticated;
+select lives_ok($$select pg_temp.approve()$$,'authorized administrator approves the existing draft');
+select lives_ok($$select pg_temp.approve()$$,'request retry is idempotent');
+select throws_ok($$select pg_temp.approve(gen_random_uuid())$$,'23505',null,'independent approval cannot replace an approved offer');
+select throws_ok($$select * from ops.service_offers$$,'42501',null,'offer hashes are private');
+set local request.jwt.claims='{"sub":"a5000000-0000-4000-8000-000000000004","aal":"aal1"}';
+select is(public.resolve_service_offer(repeat('a',64)),null::jsonb,'another customer with the link cannot discover the offer');
+select is(public.service_offer_payment_options('a5000000-0000-4000-8000-000000000044'),null::jsonb,'another customer cannot discover amounts');
+set local request.jwt.claims='{"sub":"a5000000-0000-4000-8000-000000000003","aal":"aal1"}';
+select is(public.resolve_service_offer(repeat('0',64)),null::jsonb,'incorrect token is unavailable');
+select is(public.resolve_service_offer(repeat('a',64))->>'state','available','verified owner can open the offer');
+select is(public.service_offer_payment_options('a5000000-0000-4000-8000-000000000044'),
+  '{"depositCents":6000,"totalCents":30000}'::jsonb,'prices and deposit use approved catalog and policy');
+reset role;
+select is((select extract(epoch from expires_at-published_at)::integer from app.quotes where id='a5000000-0000-4000-8000-000000000044'),259200,'configured expiry is applied');
+update app.service_catalog set unit_cents=1 where code='STUDIO_1BR';
+select is((select total_cents from app.quotes where id='a5000000-0000-4000-8000-000000000044'),30000::bigint,'price revisions preserve offer history');
+set local role authenticated;
+select lives_ok($$select public.accept_quote('a5000000-0000-4000-8000-000000000044',2,'offer-fixture')$$,'offer acceptance issues the existing invoice');
+reset role;
+select is((select count(*) from ops.service_offer_events where quote_id='a5000000-0000-4000-8000-000000000044'),2::bigint,'approval and acceptance preserve history');
+select is((select count(*) from ops.service_offer_jobs where quote_id='a5000000-0000-4000-8000-000000000044'),4::bigint,'approval schedules three reminders and one expiration');
+select is(public.run_service_offer_jobs(10),0,'automation defaults disabled');
+select set_config('phs.offer.invoice',(select id::text from app.invoices where quote_id='a5000000-0000-4000-8000-000000000044'),true);
+update ops.stripe_sandbox_configuration set enabled=true,account_id='acct_SandboxFixture';
+create function pg_temp.reserve(actor uuid, kind text default 'deposit') returns jsonb
+language sql as $$select public.stripe_checkout_reserve(current_setting('phs.offer.invoice')::uuid,actor,kind,'acct_SandboxFixture')$$;
+select throws_ok($$select pg_temp.reserve('a5000000-0000-4000-8000-000000000004')$$,'P0002',null,'wrong owner cannot reserve checkout');
+select set_config('phs.offer.checkout',(pg_temp.reserve('a5000000-0000-4000-8000-000000000003')->>'id'),true);
+select is(pg_temp.reserve('a5000000-0000-4000-8000-000000000003')->>'id',current_setting('phs.offer.checkout'),'repeat request reuses reservation');
+select throws_ok($$select pg_temp.reserve('a5000000-0000-4000-8000-000000000003','balance')$$,'23514',null,'concurrent payable mode is blocked');
+select ok(public.stripe_checkout_bind(current_setting('phs.offer.checkout')::uuid,'cs_test_SandboxFixture'),'provider session binds to the reservation');
+create function pg_temp.stripe(event_id text,amount bigint,currency text default 'usd') returns text
+language sql as $$
+  select public.stripe_record_event(event_id,'acct_SandboxFixture','paid','cs_test_SandboxFixture',
+    current_setting('phs.offer.checkout')::uuid,current_setting('phs.offer.invoice')::uuid,'pi_SandboxFixture',amount,currency)
+$$;
+select is(pg_temp.stripe('evt_BadAmount',5999),'mismatch','wrong paid amount cannot settle');
+select is(pg_temp.stripe('evt_BadCurrency',6000,'eur'),'mismatch','wrong currency cannot settle');
+select is(pg_temp.stripe('evt_SandboxFixture',6000),'handled','verified deposit is reconciled into the existing ledger');
+select is(pg_temp.stripe('evt_SandboxFixture',6000),'duplicate','webhook replay does not create another ledger entry');
+select is((select state from ops.service_bookings where invoice_id=current_setting('phs.offer.invoice')::uuid),'booked','verified deposit books the housing assistance service');
+select is((select status from app.invoices where id=current_setting('phs.offer.invoice')::uuid),'part_paid','verified deposit does not settle the invoice');
+update ops.service_offer_schedule set enabled=true;
+update ops.service_offer_jobs set due_at=now() where kind='reminder_6h';
+select is(public.run_service_offer_jobs(10),1,'a due reminder is processed');
+select is((select state from ops.service_offer_jobs where kind='reminder_6h'),'skipped','reminder is skipped after the deposit books the service');
+select is(pg_temp.reserve('a5000000-0000-4000-8000-000000000003','balance')->>'amount','24000','balance excludes the verified deposit');
+set local role authenticated;
+select throws_ok($$select public.service_offer_operations()$$,'42501',null,'customer cannot inspect offer operations');
+set local request.jwt.claims='{"sub":"a5000000-0000-4000-8000-000000000001","aal":"aal2"}';
+select is(public.service_offer_operations()->>'booked','1','staff see the scoped verified booking');
+reset role;
+select * from finish();
+rollback;

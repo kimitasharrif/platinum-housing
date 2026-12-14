@@ -3,8 +3,10 @@ import type { ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
 import type { Json } from '../../types/database.types'
+import { createOfferToken } from '../../lib/service-offer-link'
+import { serviceOffersEnabled } from '../../lib/supabase'
 import { useAdminAuth } from './admin-auth-context'
-import { runReleaseCommand, useAdminQuery, useReleasePage, uuidPattern } from './admin-data'
+import { approveServiceOffer, runReleaseCommand, useAdminQuery, useReleasePage, uuidPattern } from './admin-data'
 import type { Page } from './admin-data'
 import { dateTime, dollars, formText, usdCents } from './admin-format'
 import { Field, ReleasePager } from './AdminReleaseUi'
@@ -14,7 +16,7 @@ type Quote = { id: string; case_id: string; case_reference: string; opportunity:
 type Invoice = { id: string; case_id: string; invoice_number: string; status: string; total_cents: number; verified_cents: number; issued_at: string; manual_method: string }
 type Payment = { id: string; invoice_id: string; invoice_number: string; evidence_ref: string; amount_cents: number; received_at: string; status: string; recorded_by_you: boolean }
 type Service = { id: string; code: string; label: string; kind: string; unit_cents: number; active: boolean; updated_at: string }
-type Edit = { title: string; action: string; id: string | null; content: ReactNode; payload: (form: FormData) => Json }
+type Edit = { title: string; action: string; id: string | null; content: ReactNode; payload: (form: FormData) => Json; run?: typeof runReleaseCommand }
 
 function QuoteServices({ services }: { services: Service[] }) {
   const [base, setBase] = useState('')
@@ -55,6 +57,7 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
   const selectedMatch = uuidPattern.test(linkedCase) && uuidPattern.test(linkedMatch)
   const page = useReleasePage()
   const [edit, setEdit] = useState<Edit | null>(null)
+  const [offerLink, setOfferLink] = useState('')
   const id = kind === 'payments' ? linkedInvoice : linkedCase
   const query = useAdminQuery<Page<Quote | Invoice | Payment | Service>, 'billing_list'>('billing_list', {
     p_kind: kind, p_id: uuidPattern.test(id) ? id : undefined, p_after: page.after,
@@ -69,6 +72,20 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
     setEdit({ title: 'Create draft quotation', action: 'quote.draft', id: null,
       payload: (f) => ({ caseId: linkedCase, matchId: linkedMatch, serviceIds: [formText(f, 'base'), ...f.getAll('addon').map(String)] }),
       content: <QuoteServices services={services} />,
+    })
+  }
+  function approve(row: Quote) {
+    const token = createOfferToken()
+    setOfferLink('')
+    setEdit({
+      title: 'Approve housing assistance application', action: 'offer.approve', id: row.id,
+      payload: () => ({}),
+      run: (_action, _id, _payload, key) => approveServiceOffer(row.id, row.version, token, key),
+      content: <>
+        <p className="text-sm">Case {row.case_reference} · {row.opportunity}</p>
+        <p className="text-sm">Approval reserves the current service fees and terms for the configured offer period. The landlord makes the rental decision.</p>
+        <label className="flex gap-2 text-sm"><input type="checkbox" required />I confirmed the customer, opportunity and agreed service charges.</label>
+      </>,
     })
   }
   function record(invoice: Invoice) {
@@ -92,6 +109,10 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
     <PageHeading title={title}>
       {kind === 'quotes' && selectedMatch && <Button variant="navy" disabled={!catalog.data?.items.length} onClick={draft}>Create draft</Button>}
     </PageHeading>
+    {offerLink && <div className="mb-4"><Panel title="Customer offer link">
+      <p className="mb-3 text-sm">Copy the link and share it through the approved customer channel. The customer must sign in with their verified account.</p>
+      <input aria-label="Customer offer link" className="admin-input w-full" value={offerLink} readOnly onFocus={event => event.currentTarget.select()} />
+    </Panel></div>}
     {kind === 'quotes' && !selectedMatch && <p className="mb-4 text-sm">Start a new quotation from a current <RecordLink to="/admin/matches">verified housing match</RecordLink>.</p>}
     <LoadState busy={query.busy} error={query.error} retry={query.reload} />
     {query.data && <Panel>
@@ -103,10 +124,11 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
         { label: 'Expires', cell: (row) => row.expires_at ? dateTime(row.expires_at) : '—' },
         { label: 'Actions', cell: (row) => (row.status === 'published' || row.status === 'draft' && row.eligible) && <Button variant="text" onClick={() => {
           const publish = row.status === 'draft'
+          if (publish && serviceOffersEnabled) { approve(row); return }
           setEdit({ title: publish ? 'Publish quotation' : 'Supersede quotation', action: publish ? 'quote.publish' : 'quote.supersede',
             id: row.id, payload: () => ({ expectedVersion: row.version }),
             content: <p className="text-sm">{publish ? 'Publish with the current catalog prices and approved service terms.' : 'Withdraw this offer from customer acceptance.'}</p> })
-        }}>{row.status === 'draft' ? 'Publish' : 'Supersede'}</Button> },
+        }}>{row.status === 'draft' ? serviceOffersEnabled ? 'Approve application' : 'Publish' : 'Supersede'}</Button> },
       ]} />}
       {kind === 'invoices' && <DataTable items={rows as Invoice[]} identify={(row) => row.id} empty="No invoices found." columns={[
         { label: 'Invoice', cell: (row) => row.invoice_number }, { label: 'Issued', cell: (row) => dateTime(row.issued_at) },
@@ -140,7 +162,11 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
       ]} />}
       <ReleasePager page={page} cursor={query.data.nextCursor} />
     </Panel>}
-    {edit && <CommandDialog {...edit} run={runReleaseCommand} format={edit.payload} onClose={() => setEdit(null)}
-      onDone={() => { setEdit(null); page.reset(); query.reload() }}>{edit.content}</CommandDialog>}
+    {edit && <CommandDialog {...edit} run={edit.run ?? runReleaseCommand} format={edit.payload} onClose={() => setEdit(null)}
+      submitLabel={edit.action === 'offer.approve' ? 'Approve application' : undefined}
+      onDone={result => {
+        if (edit.action === 'offer.approve' && result) setOfferLink(new URL('/portal/offer#' + result, location.origin).href)
+        setEdit(null); page.reset(); query.reload()
+      }}>{edit.content}</CommandDialog>}
   </>
 }

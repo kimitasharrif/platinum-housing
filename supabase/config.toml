@@ -52,3 +52,12 @@ verify_jwt = false
 
 [functions.staff-invitations]
 verify_jwt = false
+
+[functions.stripe-checkout]
+verify_jwt = false
+
+[functions.stripe-webhook]
+verify_jwt = false
+
+[functions.run-offer-jobs]
+verify_jwt = false

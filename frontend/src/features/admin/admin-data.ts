@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import type { Database, Json } from '../../types/database.types'
+import { hashOfferToken } from '../../lib/service-offer-link'
 
 type Functions = Database['public']['Functions']
 type AdminFunction = Exclude<keyof Functions, 'publish_catalog' | 'submit_screening' | 'screening_rate_limit'>
@@ -62,6 +63,13 @@ export async function runReleaseCommand(action: string, id: string | null, paylo
   const domain = /^(landlord|property|match)\./.test(action) ? 'inventory_command' : 'billing_command'
   // PostgreSQL accepts a null UUID for create commands. Generated RPC types omit argument nullability.
   return await request(domain, { p_action: action, p_id: id as string, p_payload: payload, p_key: key }) as { id?: string; version?: number }
+}
+
+export async function approveServiceOffer(quote: string, version: number, token: string, requestId: string) {
+  await request('approve_service_offer', {
+    p_quote: quote, p_version: version, p_request: requestId, p_token_hash: await hashOfferToken(token),
+  })
+  return { id: token }
 }
 
 export function runApplicationCommand(staff: boolean, invoice: string, action: string, version: number | null, payload: Json = {}) {

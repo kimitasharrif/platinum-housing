@@ -3,7 +3,8 @@ import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
-import { rentalApplicationsEnabled, releaseOperationsEnabled, supabase } from '../../lib/supabase'
+import { rentalApplicationsEnabled, releaseOperationsEnabled, serviceOffersEnabled, stripeSandboxEnabled, supabase } from '../../lib/supabase'
+import { hashOfferToken, offerTokenPattern } from '../../lib/service-offer-link'
 import { exchangeRecovery } from '../../lib/auth-recovery'
 import { useAdminQuery, uuidPattern } from '../admin/admin-data'
 import { Badge, Facts, LoadState, PageHeading, Panel, RecordLink } from '../admin/AdminUi'
@@ -253,6 +254,9 @@ function QuotePage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const item = query.data
+  const paymentOptions = useAdminQuery<{depositCents: number; totalCents: number}, 'service_offer_payment_options'>(
+    'service_offer_payment_options', { p_quote: id ?? '' }, serviceOffersEnabled && Boolean(item),
+  )
   async function accept(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!supabase || !item?.can_accept || busy || !new FormData(event.currentTarget).has('terms')) return
@@ -265,11 +269,22 @@ function QuotePage() {
     } catch { setError('Unable to confirm acceptance. Try again.') }
     finally { setBusy(false) }
   }
-  return <><PageHeading title="Service quotation" /><LoadState busy={query.busy} error={query.error} retry={query.reload} />
+  return <><PageHeading title={paymentOptions.data ? 'Your housing assistance offer' : 'Service quotation'} /><LoadState busy={query.busy} error={query.error} retry={query.reload} />
     {item && <Panel><div className="grid gap-4">
       <RecordLink to={'/portal/cases/' + item.case_id}>Back to housing case</RecordLink>
       <Facts items={[[ 'Status', statusLabel(item.status) ], [ 'Total service fee', dollars(item.total_cents) ], [ 'Expires', dateTime(item.expires_at) ]]} />
       <PriceLines items={item.items} />
+      {paymentOptions.data && <section className="grid gap-3">
+        <p className="text-sm">This offer covers housing assistance services. The landlord makes the rental decision.</p>
+        <OfferTimeRemaining expiresAt={item.expires_at} />
+        <Facts items={[
+          ['Full payment', dollars(paymentOptions.data.totalCents)],
+          ...(paymentOptions.data.depositCents > 0 ? [
+            ['Deposit option', dollars(paymentOptions.data.depositCents)],
+            ['Balance after deposit', dollars(paymentOptions.data.totalCents - paymentOptions.data.depositCents)],
+          ] as [string, string][] : []),
+        ]} />
+      </section>}
       <section><h2 className="mb-2 font-semibold">Service terms</h2><p className="whitespace-pre-wrap">{item.terms_text}</p></section>
       {item.invoice_id && <RecordLink to={'/portal/invoices/' + item.invoice_id}>View invoice</RecordLink>}
       {item.can_accept && <form className="grid gap-3" onSubmit={accept}>
@@ -281,15 +296,106 @@ function QuotePage() {
   </>
 }
 
+function OfferTimeRemaining({ expiresAt }: { expiresAt: string }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const seconds = Math.max(0, Math.floor((Date.parse(expiresAt) - now) / 1000))
+  return <p className="text-sm font-semibold text-navy">{seconds
+    ? 'Time remaining ' + Math.floor(seconds / 3600) + 'h ' + Math.floor(seconds % 3600 / 60) + 'm ' + seconds % 60 + 's'
+    : 'This offer has expired.'}</p>
+}
+
+function OfferEntry() {
+  const navigate = useNavigate()
+  const [token] = useState(() => location.hash.slice(1))
+  const [state, setState] = useState<'loading' | 'expired' | 'unavailable'>(
+    offerTokenPattern.test(token) ? 'loading' : 'unavailable',
+  )
+  useEffect(() => {
+    if (location.hash) history.replaceState(history.state, '', location.pathname + location.search)
+    const client = supabase
+    if (!client || !offerTokenPattern.test(token)) return
+    let active = true
+    async function resolve() {
+      const hash = await hashOfferToken(token)
+      const { data, error } = await client!.rpc('resolve_service_offer', { p_token_hash: hash })
+      if (!active) return
+      if (!error && data && typeof data === 'object' && 'state' in data) {
+        if (data.state === 'expired') { setState('expired'); return }
+        if (data.state === 'available' && 'quoteId' in data && typeof data.quoteId === 'string' && uuidPattern.test(data.quoteId)) {
+          navigate('/portal/quotes/' + data.quoteId, { replace: true })
+          return
+        }
+      }
+      setState('unavailable')
+    }
+    void resolve().catch(() => { if (active) setState('unavailable') })
+    return () => { active = false }
+  }, [navigate, token])
+  return <Panel title="Housing assistance offer">
+    {state === 'loading' ? <p role="status">Opening your offer…</p> : <>
+      <p role="status">{state === 'expired' ? 'This offer has expired. Contact the housing team to request a review.'
+        : 'This offer is unavailable for your account. Sign in with the invited account or ask the housing team for assistance.'}</p>
+      <RecordLink to="/portal">Open your housing cases</RecordLink>
+    </>}
+  </Panel>
+}
+
 function InvoicePage() {
   const { id } = useParams()
+  const [params] = useSearchParams()
   const query = useAdminQuery<Invoice, 'portal_read'>('portal_read', { p_view: 'invoice', p_id: id })
   const item = query.data
+  const service = useAdminQuery<{ depositRemaining: number; checkoutState: string; booking: { state: string; reference: string } | null },'service_invoice_details'>(
+    'service_invoice_details', { p_invoice: id ?? '' }, serviceOffersEnabled && Boolean(item),
+  )
+  const returnStatus = params.get('checkout')
+  const [checkoutError, setCheckoutError] = useState('')
+  const [starting, setStarting] = useState(false)
+  const startLock = useRef(false)
+  async function pay(kind: 'deposit' | 'balance') {
+    if (!supabase || !id || startLock.current) return
+    startLock.current = true
+    setStarting(true); setCheckoutError('')
+    try {
+      const { data, error } = await supabase.functions.invoke<{ url: string }>('stripe-checkout',{ body: { invoice: id, kind } })
+      if (error || typeof data?.url !== 'string') throw new Error('Checkout unavailable')
+      const url = new URL(data.url)
+      if (url.origin !== 'https://checkout.stripe.com' || !url.pathname.startsWith('/c/pay/') || url.username || url.password)
+        throw new Error('Unexpected payment destination')
+      location.assign(url.href)
+    } catch { setCheckoutError('Checkout could not be opened. Refresh payment status before retrying.') }
+    finally { startLock.current = false; setStarting(false) }
+  }
   return <><PageHeading title={item?.number ?? 'Invoice'} /><LoadState busy={query.busy} error={query.error} retry={query.reload} />
     {item && <div className="grid gap-4">
       <Panel title="Invoice summary"><RecordLink to={'/portal/cases/' + item.case_id}>Back to housing case</RecordLink>
         <div className="my-4"><Facts items={[[ 'Status', statusLabel(item.status) ], [ 'Service fee', dollars(item.total_cents) ],
           [ 'Verified payments', dollars(item.verified_cents) ], [ 'Balance', dollars(item.total_cents - item.verified_cents) ]]} /></div>
+        {service.data?.booking && <div className="mb-4">
+          <Facts items={[[ 'Service booking', service.data.booking.reference ],
+            ['Booking status', statusLabel(service.data.booking.state)]]} />
+          <p className="mt-2 text-sm">A booking confirms your housing assistance service. The landlord makes the rental decision.</p>
+        </div>}
+        {stripeSandboxEnabled && service.data && <div className="mb-4 grid gap-3">
+          {returnStatus === 'returned' && <p role="status">{service.data.checkoutState === 'paid'
+            ? 'The latest checkout payment is verified.' : 'We are checking the status of your payment.'}</p>}
+          {returnStatus === 'cancelled' && <p role="status">You left checkout. Check the payment status before trying again.</p>}
+          {service.data.checkoutState === 'exception' && <p role="status">A payment needs review by the housing team.</p>}
+          {item.status !== 'paid' && !['pending','exception'].includes(service.data.checkoutState) && <div className="flex flex-wrap gap-2">
+            {service.data.depositRemaining >= 50 && <Button variant="outline" disabled={starting}
+              onClick={() => void pay('deposit')}>Pay deposit {dollars(service.data.depositRemaining)}</Button>}
+            <Button variant="navy" disabled={starting}
+              onClick={() => void pay('balance')}>Pay balance {dollars(item.total_cents - item.verified_cents)}</Button>
+          </div>}
+          {(returnStatus || checkoutError || service.data.checkoutState === 'pending') && <div>
+            <Button variant="text" onClick={() => { query.reload(); service.reload() }}>Refresh payment status</Button>
+          </div>}
+          {checkoutError && <p role="alert" className="text-error">{checkoutError}</p>}
+        </div>}
         <PriceLines items={item.items} />
         {rentalApplicationsEnabled && <div className="mt-4"><InvoicePdfButton invoice={item} /></div>}
         {item.payment_instructions && <section className="mt-4"><h2 className="font-semibold">Payment instructions</h2><p className="whitespace-pre-wrap">{item.payment_instructions}</p></section>}
@@ -320,6 +426,7 @@ function PortalAccess() {
     <Route path="accept-invite" element={<Invitation id={invite} />} />
     <Route path="cases/:id" element={<CasePage />} />
     <Route path="quotes/:id" element={<QuotePage />} />
+    {serviceOffersEnabled && <Route path="offer" element={<OfferEntry />} />}
     <Route path="invoices/:id" element={<InvoicePage />} />
     {rentalApplicationsEnabled && <Route path="applications" element={<ApplicationList />} />}
     {rentalApplicationsEnabled && <Route path="applications/:id" element={<ApplicationDetail />} />}

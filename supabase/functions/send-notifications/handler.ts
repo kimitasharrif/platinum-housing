@@ -16,6 +16,7 @@ const subjects = {
   application_status_updated: 'Rental application update',
   application_landlord_decision: 'Rental application decision available',
   delivery_test: 'Email delivery test',
+  service_offer_reminder: 'Service offer payment reminder',
 } as const
 
 type Kind = keyof typeof subjects
@@ -27,6 +28,7 @@ type Dependencies = {
   claim: () => Promise<Item[]>
   send: (input: { to: string; subject: string; text: string; idempotencyKey: string }) => Promise<Outcome>
   finish: (item: Item, outcome: Outcome) => Promise<boolean>
+  checkReminder?: (item: Item) => Promise<'current' | 'cancelled' | 'retry'>
 }
 
 const digest = (value: string) => createHash('sha256').update(value).digest()
@@ -45,6 +47,11 @@ export function createEmailWorker(dependencies: Dependencies) {
       const outcomes = await Promise.all(items.map(async item => {
         if (!uuid.test(item.id) || !uuid.test(item.lease_token) || !Object.hasOwn(subjects, item.kind) ||
           !email.test(item.email) || item.email.length>254) return false
+        if (item.kind === 'service_offer_reminder') {
+          const readiness = await dependencies.checkReminder?.(item) ?? 'retry'
+          if (readiness === 'cancelled') return true
+          if (readiness === 'retry') return dependencies.finish(item, { status: 'retry' })
+        }
         const subject = subjects[item.kind]
         const route = item.kind === 'screening_received' ? '/admin/login' : '/portal/login'
         const outcome = await dependencies.send({
