@@ -19,7 +19,8 @@ export function CommunicationsPanel() {
   return <Panel title="Email and communications">
     <Facts items={[[ 'Sender name','Platinum Housing Solutions' ],[ 'Auth sender',COMMUNICATION_SENDER ],
       ['Auth transport','Supabase Auth with Gmail custom SMTP'],['Business transport','Resend HTTPS'],
-      ['Business email',query.data?.enabled ? 'Queue enabled' : 'Queue disabled'],['Connection','Check provider acceptance in delivery history']]} />
+      ['Business email',query.data ? query.data.enabled ? 'Queue enabled' : 'Disabled' : 'Status unavailable'],
+      ['Delivery', 'Check submission results in delivery history']]} />
     <LoadState busy={query.busy} error={query.error} retry={query.reload} />
     <details className="mt-4"><summary className="cursor-pointer font-semibold">Email template previews</summary>
       <div className="grid gap-3 pt-3 text-sm">

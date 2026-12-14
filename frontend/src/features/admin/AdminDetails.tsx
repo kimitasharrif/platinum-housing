@@ -12,6 +12,7 @@ import { ActivityList, Badge, CommandDialog, Facts, LoadState, Notes, PageHeadin
 import { dateTime, dollars, statusLabel } from './admin-format'
 
 import { CustomerPortalCard } from './CustomerPortalCard'
+import { InvitationReadiness } from './InvitationReadiness'
 
 const field = (form: FormData, key: string) => String(form.get(key) ?? '').trim()
 
@@ -153,6 +154,8 @@ export function CustomerDetailPage() {
       {!customerInvitationsEnabled && row.status === 'provisional' && row.email && auth.access?.permissions.includes('customers.invite') &&
         <Button variant="outline" onClick={() => setPreparingInvitation(true)}>Prepare portal invitation</Button>}
     </PageHeading>
+    {!customerInvitationsEnabled && row.status === 'provisional' && auth.access?.permissions.includes('customers.invite') &&
+      <div className="mb-4"><InvitationReadiness audience="customer" /></div>}
     {!customerInvitationsEnabled && invitation?.customerId === id && <div className="mb-4"><Panel title="Portal invitation ready">
       <p className="mb-3 text-sm text-muted">Send this link through the approved customer channel. The invitation expires after 24 hours.</p>
       <label className="grid gap-1.5 text-sm font-semibold text-navy">Invitation link<input className="admin-input" value={invitation.href}

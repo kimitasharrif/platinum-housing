@@ -1,7 +1,7 @@
 import { parseMoney } from '../screening/screening.validation.ts'
 
 const labels: Record<string, string> = {
-  submitted: 'New', in_review: 'Under review', needs_clarification: 'Awaiting clarification', reviewed: 'Case ready',
+  submitted: 'Pending', in_review: 'Under review', needs_clarification: 'Clarification required', reviewed: 'Case ready',
   withdrawn: 'Withdrawn', closed: 'Closed', open: 'Open', searching: 'Searching', matched: 'Matched',
   assisting: 'Assisting', completed: 'Completed', provisional: 'Provisional', active: 'Active', inactive: 'Inactive',
   case_ready: 'Case ready', close: 'Closed after review', note: 'Internal note',

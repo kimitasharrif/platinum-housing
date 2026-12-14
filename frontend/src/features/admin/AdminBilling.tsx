@@ -16,6 +16,36 @@ type Payment = { id: string; invoice_id: string; invoice_number: string; evidenc
 type Service = { id: string; code: string; label: string; kind: string; unit_cents: number; active: boolean; updated_at: string }
 type Edit = { title: string; action: string; id: string | null; content: ReactNode; payload: (form: FormData) => Json }
 
+function QuoteServices({ services }: { services: Service[] }) {
+  const [base, setBase] = useState('')
+  const [addOns, setAddOns] = useState<string[]>([])
+  const total = services.filter(item => item.id === base || addOns.includes(item.id))
+    .reduce((cents, item) => cents + item.unit_cents, 0)
+
+  return <>
+    <Field label="Base service">
+      <select name="base" className="admin-input" value={base} onChange={event => setBase(event.target.value)} required>
+        <option value="">Select one service</option>
+        {services.filter(item => item.kind === 'base').map(item =>
+          <option key={item.id} value={item.id}>{item.label} · {dollars(item.unit_cents)}</option>)}
+      </select>
+    </Field>
+    <fieldset>
+      <legend className="mb-2 text-sm font-semibold text-navy">Agreed optional services</legend>
+      {services.filter(item => item.kind === 'addon').map(item => <label key={item.id} className="flex gap-2 py-1 text-sm">
+        <input name="addon" type="checkbox" value={item.id} checked={addOns.includes(item.id)}
+          onChange={event => {
+            const checked = event.target.checked
+            setAddOns(current => checked ? [...current, item.id] : current.filter(id => id !== item.id))
+          }} />
+        {item.label} · {dollars(item.unit_cents)}
+      </label>)}
+    </fieldset>
+    <output className="text-sm font-semibold text-navy">{base ? 'Estimated service total ' + dollars(total) : 'Select a base service to estimate the total.'}</output>
+    <p className="text-sm text-muted">The server confirms current prices and approved terms when the quotation is published. These charges cover housing assistance services.</p>
+  </>
+}
+
 export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments' | 'catalog' }) {
   const { access } = useAdminAuth()
   const [params] = useSearchParams()
@@ -38,16 +68,7 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
     const services = catalog.data?.items.filter((item) => item.active) ?? []
     setEdit({ title: 'Create draft quotation', action: 'quote.draft', id: null,
       payload: (f) => ({ caseId: linkedCase, matchId: linkedMatch, serviceIds: [formText(f, 'base'), ...f.getAll('addon').map(String)] }),
-      content: <>
-        <Field label="Base service"><select name="base" className="admin-input" defaultValue="" required><option value="">Select one service</option>
-          {services.filter((item) => item.kind === 'base').map((item) => <option key={item.id} value={item.id}>{item.label} · {dollars(item.unit_cents)}</option>)}
-        </select></Field>
-        <fieldset><legend className="mb-2 text-sm font-semibold text-navy">Additional services</legend>
-          {services.filter((item) => item.kind === 'addon').map((item) => <label key={item.id} className="flex gap-2 py-1 text-sm">
-            <input name="addon" type="checkbox" value={item.id} />{item.label} · {dollars(item.unit_cents)}
-          </label>)}
-        </fieldset>
-      </>,
+      content: <QuoteServices services={services} />,
     })
   }
   function record(invoice: Invoice) {

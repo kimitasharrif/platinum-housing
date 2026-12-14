@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added an Integrations section for authorized supervisors with Auth configuration links, paused invitation guidance and existing business email diagnostics. Set the production Auth password minimum to 12 and added the customer recovery redirect.
+- Labeled newly submitted screening requests Pending and added a service-price estimate to the quotation draft form.
+
 ### Added
 
 - Separated staff directory access from invitation delivery, added a Gmail readiness notice and made role permissions reviewable before inviting or changing staff.

@@ -10,6 +10,7 @@ import type { Page } from './admin-data'
 import { dateTime, formText, statusLabel } from './admin-format'
 import { Field } from './AdminReleaseUi'
 import { CommandDialog, Facts, LoadState, PageHeading, Panel, RecordLink } from './AdminUi'
+import { InvitationReadiness } from './InvitationReadiness'
 
 type StaffRow = { id: string; name: string; email: string | null; status: string; roles: string[]; mfa: boolean }
 type StaffRole = { code: string; label: string; permissions: { code: string; description: string }[] }
@@ -121,7 +122,7 @@ export function StaffManagement() {
       {directory && <Button variant="navy" onClick={() => { setKnownRoles(directory.roles); setFeedback(''); setDialog(true) }}>Add staff member</Button>}
     </PageHeading>
     {feedback && <p className="mb-4" role="status">{feedback}</p>}
-    {directory && !staffManagementEnabled && <p className="mb-4" role="status">{deliveryNotice}</p>}
+    {directory && !staffManagementEnabled && <div className="mb-4"><InvitationReadiness audience="staff" /></div>}
     {directory && <div className="mb-4"><Panel><Facts items={[
       ['Total staff',directory.counts.total],['Active staff',directory.counts.active],
       ['Pending invitations',directory.counts.pending],['Suspended staff',directory.counts.suspended],
@@ -157,7 +158,7 @@ export function StaffManagement() {
       submitDisabled={!staffManagementEnabled} run={inviteStaff} format={form => ({ ...profileFrom(form),email:formText(form,'email'),role:formText(form,'role') })}
       onDone={state => { setFeedback(inviteMessage(state)); close() }} onClose={close}>
       <ProfileFields /><RoleField roles={roles} />
-      {!staffManagementEnabled && <p role="status" className="text-sm font-semibold text-navy">{deliveryNotice}</p>}
+      {!staffManagementEnabled && <InvitationReadiness audience="staff" />}
       <p className="text-sm text-muted">The invitation expires after one hour. The staff member must set a password and enroll an authenticator before access is granted.</p>
     </CommandDialog>}
   </>
@@ -216,7 +217,7 @@ export function StaffDetailPage() {
         {staff.status !== 'active' && <p className="text-sm text-muted">These permissions apply after the account is active and MFA is verified.</p>}
       </Panel>
       <Panel title="Invitation history">
-        {canResend && !staffManagementEnabled && <p role="status">{deliveryNotice}</p>}
+        {canResend && !staffManagementEnabled && <InvitationReadiness audience="staff" />}
         {!staff.history.length && <p>No invitations have been recorded.</p>}
         <ul className="divide-y divide-line">{staff.history.map(invitation => <li key={invitation.created_at} className="py-2 text-sm">
           <strong>{invitationStates[invitation.state] ?? statusLabel(invitation.state)}</strong>

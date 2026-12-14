@@ -4,8 +4,7 @@ import { useAdminAuth } from './admin-auth-context'
 import { useAdminQuery } from './admin-data'
 import { Badge, CommandDialog, DataTable, LoadState, PageHeading, Panel, RecordLink } from './AdminUi'
 import { dollars } from './admin-format'
-import { customerInvitationsEnabled } from '../../lib/supabase'
-import { CommunicationsPanel } from './CommunicationsPanel'
+import { IntegrationSettings } from './IntegrationSettings'
 
 type Setting = { code: string; value: number; version: number }
 type CatalogItem = { id: string; code: string; label: string; kind: string; unit_cents: number; active: boolean }
@@ -33,9 +32,8 @@ export function SettingsPage() {
           { label: 'Status', cell: (row) => <Badge status={row.active ? 'active' : 'inactive'} /> },
         ]} />
       </Panel>}
-      {customerInvitationsEnabled && auth.access?.permissions.includes('settings.manage') &&
-        auth.access.permissions.includes('customers.invite') && <CommunicationsPanel />}
     </div>}
+    <IntegrationSettings />
     {editing && <CommandDialog title={settingLabels[editing.code] ?? editing.code} id={null} action="settings.update"
       onClose={() => setEditing(null)} onDone={() => { setEditing(null); query.reload() }}
       format={(form) => ({ code: editing.code, value: Number(form.get('value')), expectedVersion: editing.version })}>

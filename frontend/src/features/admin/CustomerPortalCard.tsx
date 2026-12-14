@@ -32,6 +32,7 @@ async function manage(action: string, customer: string | null, payload: Json, re
       if (status===403) throw new AdminDataError('Your current session cannot send this invitation. Confirm your staff access and MFA.')
       if (status===409) throw new AdminDataError('The invitation was not sent. Check the saved email, customer status, and any existing invitation.')
       if (status===502) throw new AdminDataError('Email submission failed. Close this dialog to review the delivery status before retrying.')
+      if (status===503) throw new AdminDataError('Customer invitation delivery is unavailable. Ask a Super Administrator to check Auth email under Settings → Integrations.')
     }
     if (error || (data?.state!=='provider_accepted' && data?.state!=='sending')) throw new AdminDataError('Sending could not be confirmed. Review the invitation history.')
     return { id: data.state }
