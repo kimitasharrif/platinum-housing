@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added authorized A4 payment receipts and booking confirmations, offer-linked customer invitation dispatch and a scoped invitation queue.
+- Added a gated Gmail SMTP adapter with branded HTML and plain-text email, preserving the Resend transport.
+
 - Added gated service offer approvals with immutable quote pricing, deposit snapshots and customer-only offer links.
 - Added isolated Stripe Checkout with signed sandbox payment reconciliation, service bookings, durable reminder jobs and scoped dashboard counts.
 

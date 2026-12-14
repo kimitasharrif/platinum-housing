@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
-import { supabase } from '../../lib/supabase'
+import { offerInvitationsEnabled, serviceOffersEnabled, supabase } from '../../lib/supabase'
 import { inviteToken } from '../../lib/auth-invitation'
 import { Field } from '../admin/AdminReleaseUi'
 import { PageHeading, Panel, RecordLink } from '../admin/AdminUi'
@@ -21,6 +21,16 @@ export function ActivatePortal() {
   const [step,setStep] = useState<Step>('verify')
   const [pending,setPending] = useState(false)
   const [error,setError] = useState('')
+  async function openPortal() {
+    let destination = '/portal'
+    try {
+      if (supabase && offerInvitationsEnabled && serviceOffersEnabled) {
+        const offer = await supabase.rpc('current_customer_service_offer')
+        if (!offer.error && offer.data) destination = '/portal/quotes/' + offer.data
+      }
+    } catch { /* The portal remains available if offer lookup is temporarily unavailable. */ }
+    navigate(destination, { replace: true })
+  }
 
   async function verify() {
     if (!supabase || pending) return
@@ -69,7 +79,7 @@ export function ActivatePortal() {
       const signedIn = await supabase.auth.signInWithPassword({ email,password })
       if (signedIn.error) throw new Error('Password sign-in unavailable')
       if (await activationState(true)!=='accepted') throw new Error('Activation unavailable')
-      navigate('/portal',{ replace:true })
+      await openPortal()
     } catch { setError('Activation could not be confirmed. Retry or contact the housing team.') }
     finally { setPending(false) }
   }
@@ -86,7 +96,8 @@ export function ActivatePortal() {
       <Field label="Confirm password"><input className="admin-input" name="confirmation" type="password" autoComplete="new-password" minLength={12} maxLength={128} required /></Field>
       <Button variant="navy" type="submit" disabled={pending}>{pending?'Activating…':'Activate and open portal'}</Button>
     </form>}
-    {step==='accepted' && <div className="grid gap-4"><p role="status">This account is already active.</p><RecordLink to="/portal">Open the portal</RecordLink></div>}
+    {step==='accepted' && <div className="grid gap-4"><p role="status">This account is already active.</p>
+      <Button variant="navy" onClick={() => void openPortal()}>Open the portal</Button></div>}
     {(step==='unavailable' || step==='expired') && <div className="grid gap-4">
       <p role="alert">{step==='expired' ? 'This invitation has expired or was already used.' : 'This invitation is unavailable or was revoked.'}</p>
       <p>Contact the housing team for a replacement invitation, or sign in if your account is active.</p><RecordLink to="/portal/login">Return to sign-in</RecordLink>

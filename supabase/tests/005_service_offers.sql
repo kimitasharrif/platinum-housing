@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(33);
+select plan(44);
 insert into auth.users(id,email,email_confirmed_at) values
  ('a5000000-0000-4000-8000-000000000001','application-staff@example.test',now()),
  ('a5000000-0000-4000-8000-000000000002','application-finance@example.test',now()),
@@ -102,6 +102,45 @@ set local role authenticated;
 select throws_ok($$select public.service_offer_operations()$$,'42501',null,'customer cannot inspect offer operations');
 set local request.jwt.claims='{"sub":"a5000000-0000-4000-8000-000000000001","aal":"aal2"}';
 select is(public.service_offer_operations()->>'booked','1','staff see the scoped verified booking');
+select is(public.service_document(current_setting('phs.offer.invoice')::uuid)->>'kind','booking','scoped staff can retrieve a separate booking confirmation');
+set local request.jwt.claims='{"sub":"a5000000-0000-4000-8000-000000000004","aal":"aal1"}';
+select is(public.service_document(current_setting('phs.offer.invoice')::uuid),null::jsonb,'other customer cannot read a booking confirmation');
+set local request.jwt.claims='{"sub":"a5000000-0000-4000-8000-000000000003","aal":"aal1"}';
+select is(public.service_document(current_setting('phs.offer.invoice')::uuid)->>'invoiceStatus','part_paid','booking confirmation reflects current invoice settlement');
+select throws_ok($$select public.claim_offer_invitation()$$,'42501',null,'browser cannot claim dispatch jobs');
 reset role;
+select is(public.service_document(current_setting('phs.offer.invoice')::uuid,
+  (select id from app.payments where invoice_id=current_setting('phs.offer.invoice')::uuid))->>'amountCents',
+  '6000','receipt reflects the actual verified ledger entry');
+
+insert into app.customers(id,first_name,last_name,email,preference)
+values('a5000000-0000-4000-8000-000000000055','Pending','Customer','offer-invite@example.test','email');
+insert into app.screening_requests(id,customer_id,prior_evictions,verifiable_income,budget_cents,bedrooms,city_or_area,move_timeframe,funds_status)
+values('a5000000-0000-4000-8000-000000000056','a5000000-0000-4000-8000-000000000055',false,true,180000,1,'Example City','flexible','yes');
+insert into app.housing_cases(id,screening_id,assigned_to,status)
+values('a5000000-0000-4000-8000-000000000057','a5000000-0000-4000-8000-000000000056',
+  'a5000000-0000-4000-8000-000000000001','matched');
+insert into app.housing_matches(id,case_id,property_id,state,verified_at,presented_at,created_by,rationale)
+values('a5000000-0000-4000-8000-000000000058','a5000000-0000-4000-8000-000000000057',
+  'a5000000-0000-4000-8000-000000000042','presented',now(),now(),'a5000000-0000-4000-8000-000000000001','Test dispatch');
+insert into app.quotes(id,case_id,match_id,created_by)
+values('a5000000-0000-4000-8000-000000000059','a5000000-0000-4000-8000-000000000057',
+  'a5000000-0000-4000-8000-000000000058','a5000000-0000-4000-8000-000000000001');
+update app.service_catalog set unit_cents=22500 where code='STUDIO_1BR';
+insert into app.quote_items(quote_id,service_id,service_code,label,kind,unit_cents)
+select 'a5000000-0000-4000-8000-000000000059',id,code,label,kind,unit_cents from app.service_catalog where code='STUDIO_1BR';
+set local role authenticated;
+set local request.jwt.claims='{"sub":"a5000000-0000-4000-8000-000000000001","aal":"aal2"}';
+select lives_ok($$select public.approve_service_offer_with_invitation('a5000000-0000-4000-8000-000000000059',1,
+ 'a5000000-0000-4000-8000-000000000060',repeat('b',64),true)$$,'verified contact approval queues invitation');
+select is(public.offer_invitation_queue()->0->>'state','queued','scoped staff can see queued status');
+reset role;
+select is(public.claim_offer_invitation(),null::jsonb,'invite claim defaults disabled');
+update ops.offer_invitation_policy set enabled=true;
+select set_config('phs.offer.invite',public.claim_offer_invitation()->>'request',true);
+select ok(public.offer_invitation_current(current_setting('phs.offer.invite')::uuid),'the authorized destination is eligible just before dispatch');
+select is(public.claim_offer_invitation(),null::jsonb,'active invitation lease prevents a duplicate dispatch');
+update app.customers set email='offer-changed@example.test' where id='a5000000-0000-4000-8000-000000000055';
+select ok(not public.offer_invitation_current(current_setting('phs.offer.invite')::uuid),'changing email invalidates the dispatch');
 select * from finish();
 rollback;

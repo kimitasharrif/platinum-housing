@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
-import { rentalApplicationsEnabled, releaseOperationsEnabled, serviceOffersEnabled, stripeSandboxEnabled, supabase } from '../../lib/supabase'
+import { rentalApplicationsEnabled, releaseOperationsEnabled, serviceDocumentsEnabled, serviceOffersEnabled, stripeSandboxEnabled, supabase } from '../../lib/supabase'
 import { hashOfferToken, offerTokenPattern } from '../../lib/service-offer-link'
 import { exchangeRecovery } from '../../lib/auth-recovery'
 import { useAdminQuery, uuidPattern } from '../admin/admin-data'
@@ -15,6 +15,7 @@ import { PortalBillingSection, PortalProfile } from './PortalSections'
 import { InvoicePdfButton } from './InvoicePdfButton'
 import { CaseMessages } from './CaseMessages'
 import { ActivatePortal } from './ActivatePortal'
+import { ServiceDocumentButton } from './ServiceDocumentButton'
 
 type Notice = { id: string; kind: string; entity_id: string | null; created_at: string; read_at: string | null }
 type Summary = {
@@ -379,6 +380,8 @@ function InvoicePage() {
           <Facts items={[[ 'Service booking', service.data.booking.reference ],
             ['Booking status', statusLabel(service.data.booking.state)]]} />
           <p className="mt-2 text-sm">A booking confirms your housing assistance service. The landlord makes the rental decision.</p>
+          {id && serviceDocumentsEnabled && ['booked','fully_paid'].includes(service.data.booking.state) &&
+            <div className="mt-3"><ServiceDocumentButton invoice={id} /></div>}
         </div>}
         {stripeSandboxEnabled && service.data && <div className="mb-4 grid gap-3">
           {returnStatus === 'returned' && <p role="status">{service.data.checkoutState === 'paid'
@@ -404,6 +407,7 @@ function InvoicePage() {
       </Panel>
       <Panel title="Payments"><ul className="divide-y divide-line">{item.payments.map((payment) => <li className="flex flex-wrap justify-between gap-2 py-3" key={payment.id}>
         <span>{dollars(payment.amount_cents)} · {dateTime(payment.received_at)}</span><Badge status={payment.status} />
+        {id && serviceDocumentsEnabled && payment.status === 'verified' && <ServiceDocumentButton invoice={id} payment={payment.id} />}
       </li>)}</ul>{!item.payments.length && <p>No payments recorded.</p>}</Panel>
     </div>}
   </>

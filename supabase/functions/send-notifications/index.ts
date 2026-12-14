@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0'
 import { createEmailWorker } from './handler.ts'
+import { gmailAdapter, officialSender, resendAdapter } from './providers.ts'
 
 const read = (name: string) => Deno.env.get(name)?.trim() ?? ''
 const url = read('SUPABASE_URL')
@@ -7,6 +8,7 @@ const workerSecret = read('PHS_EMAIL_WORKER_SECRET')
 const providerKey = read('PHS_EMAIL_RESEND_API_KEY')
 const sender = read('PHS_EMAIL_FROM')
 const siteOrigin = read('PHS_EMAIL_SITE_ORIGIN')
+const provider = read('PHS_EMAIL_PROVIDER') || 'resend'
 const runtimeKeys = read('SUPABASE_SECRET_KEYS')
 let serviceKey = read('SUPABASE_SERVICE_ROLE_KEY')
 if (runtimeKeys) {
@@ -15,29 +17,33 @@ if (runtimeKeys) {
     if (typeof keys.default === 'string') serviceKey = keys.default
   } catch { serviceKey = '' }
 }
-const configured = read('PHS_EMAIL_DELIVERY_ENABLED') === 'true' && url && serviceKey && workerSecret.length >= 32 &&
-  providerKey && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sender) && /^https:\/\/[a-z0-9.-]+$/i.test(siteOrigin)
+async function configureSender() {
+  if (read('PHS_EMAIL_DELIVERY_ENABLED')!=='true') return null
+  if (provider==='resend' && providerKey && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sender))
+    return resendAdapter(providerKey,sender)
+  if (provider==='gmail') {
+    const password=read('PHS_EMAIL_GMAIL_APP_PASSWORD')
+    if (!password || sender!==officialSender) return null
+    const { default:nodemailer }=await import('npm:nodemailer@10.6.7')
+    return gmailAdapter(nodemailer.createTransport({
+      host:'smtp.gmail.com',port:465,secure:true,auth:{user:officialSender,pass:password},
+      connectionTimeout:5000,greetingTimeout:5000,socketTimeout:8000,
+      disableFileAccess:true,disableUrlAccess:true,logger:false,debug:false,
+    }))
+  }
+  return null
+}
+const send = await configureSender().catch(() => null)
+const configured = send && url && serviceKey && workerSecret.length >= 32 && /^https:\/\/[a-z0-9.-]+$/i.test(siteOrigin)
 const client = configured ? createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } }) : null
-const handler = client && createEmailWorker({
+const handler = client && send && createEmailWorker({
   workerSecret, siteOrigin,
   async claim() {
     const { data, error } = await client.rpc('notification_email_claim', { p_limit: 10 })
     if (error || !Array.isArray(data)) throw Error('Unable to claim notifications')
     return data
   },
-  async send({ to, subject, text, idempotencyKey }) {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
-      headers: { Authorization: 'Bearer ' + providerKey, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
-      body: JSON.stringify({ from: 'Platinum Housing Solutions <' + sender + '>',
-        reply_to: 'platinumhousingsolutions@gmail.com', to: [to], subject, text }),
-    })
-    if (response.status === 429 || response.status >= 500) return { status: 'retry' }
-    if (!response.ok) return { status: 'failed' }
-    const data = await response.json()
-    return typeof data?.id === 'string' && /^[A-Za-z0-9._-]{1,100}$/.test(data.id)
-      ? { status: 'sent', providerId: data.id } : { status: 'retry' }
-  },
+  send,
   async finish(item, outcome) {
     const { data, error } = await client.rpc('notification_email_finish', {
       p_id: item.id, p_lease: item.lease_token, p_state: outcome.status, p_provider_id: outcome.providerId,

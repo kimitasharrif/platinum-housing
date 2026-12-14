@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
+import type { Mail } from './providers.ts'
 
 const subjects = {
   screening_received: 'New screening request',
@@ -26,7 +27,7 @@ type Dependencies = {
   workerSecret: string
   siteOrigin: string
   claim: () => Promise<Item[]>
-  send: (input: { to: string; subject: string; text: string; idempotencyKey: string }) => Promise<Outcome>
+  send: (input: Mail) => Promise<Outcome>
   finish: (item: Item, outcome: Outcome) => Promise<boolean>
   checkReminder?: (item: Item) => Promise<'current' | 'cancelled' | 'retry'>
 }
@@ -34,6 +35,8 @@ type Dependencies = {
 const digest = (value: string) => createHash('sha256').update(value).digest()
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const escape = (value: string) => value.replaceAll('&','&amp;').replaceAll('<','&lt;')
+  .replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 
 export function createEmailWorker(dependencies: Dependencies) {
   const expected = digest('Bearer ' + dependencies.workerSecret)
@@ -54,9 +57,13 @@ export function createEmailWorker(dependencies: Dependencies) {
         }
         const subject = subjects[item.kind]
         const route = item.kind === 'screening_received' ? '/admin/login' : '/portal/login'
+        const url=dependencies.siteOrigin+route
+        const message='There is an update from Platinum Housing Solutions. Sign in to view it securely.'
         const outcome = await dependencies.send({
           to: item.email, subject: 'Platinum Housing Solutions: ' + subject,
-          text: 'There is an update from Platinum Housing Solutions. Sign in to view it securely.\n\n' + dependencies.siteOrigin + route,
+          text: message+'\n\n'+url,
+          html: '<div style="font-family:Arial,sans-serif;color:#0B1F3B"><div style="padding:16px;background:#0B1F3B;color:#fff;border-bottom:4px solid #D4AF6B">Platinum Housing Solutions</div>'
+            + '<h1>'+escape(subject)+'</h1><p>'+escape(message)+'</p><p><a href="'+escape(url)+'">Sign in to view the update</a></p></div>',
           idempotencyKey: 'phs-notification-' + item.id,
         }).catch(() => ({ status: 'retry' as const }))
         return dependencies.finish(item, outcome)

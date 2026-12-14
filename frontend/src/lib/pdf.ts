@@ -32,13 +32,14 @@ export function createA4Document({ title, subtitle, rows, totals = [], note }: D
 
   function row(item: Row, emphasized = false) {
     doc.setFont('helvetica', emphasized ? 'bold' : 'normal').setFontSize(11).setTextColor(navy)
-    const lines: string[] = doc.splitTextToSize(item.label.replace(/[\r\n\t]+/g, ' '), 123)
-    const height = Math.max(9, lines.length * 5 + 4)
+    const lines: string[] = doc.splitTextToSize(item.label.replace(/[\r\n\t]+/g, ' '), 106)
+    const values: string[] = doc.splitTextToSize(item.value.replace(/[\r\n\t]+/g, ' '), 64)
+    const height = Math.max(9, Math.max(lines.length, values.length) * 5 + 4)
     if (y + height > 265) { doc.addPage(); header(true) }
     doc.setFont('helvetica', emphasized ? 'bold' : 'normal').setFontSize(11).setTextColor(navy)
     if (emphasized) doc.setFillColor('#F2F5F8').rect(16, y - 5, 178, height - 1, 'F')
     doc.text(lines, 18, y)
-    doc.text(item.value, 192, y, { align: 'right' })
+    doc.text(values, 192, y, { align: 'right' })
     doc.setDrawColor(border).line(18, y + height - 5, 192, y + height - 5)
     y += height
   }
@@ -61,6 +62,40 @@ export function createA4Document({ title, subtitle, rows, totals = [], note }: D
     doc.text('Page ' + page + ' of ' + doc.getNumberOfPages(), 192, 285, { align: 'right' })
   }
   return doc
+}
+
+export type ServiceDocumentExport = {
+  kind: 'receipt' | 'booking'; reference: string; customerReference: string; caseReference: string; invoiceReference: string
+  bookingReference: string | null; bookingState: string | null; bookedAt: string | null; receivedAt: string | null
+  amountCents: number | null; method: string | null; providerReference: string | null
+  serviceFeeCents: number; remainingCents: number; invoiceStatus: string
+}
+
+export function createServiceDocument(record: ServiceDocumentExport) {
+  const receipt = record.kind === 'receipt'
+  const date = receipt ? record.receivedAt : record.bookedAt
+  const rows = [
+    { label: 'Document reference', value: record.reference },
+    { label: 'Customer reference', value: record.customerReference },
+    { label: 'Housing case', value: record.caseReference },
+    { label: 'Invoice', value: record.invoiceReference },
+    ...(record.bookingReference ? [{ label: 'Service booking', value: record.bookingReference }] : []),
+    ...(date ? [{ label: receipt ? 'Payment date (UTC)' : 'Booking date (UTC)', value: new Date(date).toISOString().slice(0, 10) }] : []),
+    ...(receipt && record.method ? [{ label: 'Payment method', value: record.method.replaceAll('_', ' ') }] : []),
+    ...(record.providerReference ? [{ label: 'Provider transaction', value: record.providerReference }] : []),
+    { label: receipt ? 'Payment status' : 'Booking status', value: receipt ? 'Verified' : record.bookingState === 'fully_paid' ? 'Fully paid' : 'Booked' },
+  ]
+  return createA4Document({
+    title: receipt ? 'Payment receipt' : 'Booking confirmation',
+    subtitle: record.invoiceReference + ' | Currency USD',
+    rows,
+    totals: [
+      ...(receipt && record.amountCents !== null ? [{ label: 'Verified payment', value: dollars(record.amountCents) }] : []),
+      { label: 'Total service fee', value: dollars(record.serviceFeeCents) },
+      { label: 'Current remaining balance', value: dollars(record.remainingCents) },
+    ],
+    note: 'This document covers housing assistance services. The landlord makes the rental decision. Support: platinumhousingsolutions@gmail.com.',
+  })
 }
 
 export function createInvoiceDocument(invoice: InvoiceExport) {

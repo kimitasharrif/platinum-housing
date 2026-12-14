@@ -21,4 +21,6 @@ Accepted decisions reflect the current delivery directive. Proposed decisions re
 
 | ADR-014 | Implemented in part, gated | December 15, 2026. PHS-FIN-001, PHS-PAY-002 and PHS-NTF-002. Extend the existing quote, invoice and ledger for service offers and sandbox payments. Use a hashed, customer-bound link and store booking state separately from financial settlement. | Legacy quotes retain their publish path. Manual payments still require a separate verifier. Stripe sandbox events use a service-only entry point and event and provider identity uniqueness. Successful refunds and disputes require additional reconciliation before any live configuration. |
 
+| ADR-015 | Implemented in part, gated | Extend offer fulfillment through the existing customer dispatch and A4 document infrastructure. PHS-AUTH-002, PHS-COM-001, PHS-FIN-001 and PHS-DEP-003. | AAL2 staff confirmation binds the approved destination. The protected dispatcher rechecks scope, destination, and offer validity before sending. PDFs use current verified ledger and booking data. Gmail business email uses a separate managed secret from Auth SMTP. |
+
 For new decisions record date, owner, alternatives, security and compatibility impact, and affected tracker IDs. Link final implementation from the tracker.

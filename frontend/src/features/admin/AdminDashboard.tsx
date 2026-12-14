@@ -3,7 +3,7 @@ import { useAdminQuery } from './admin-data'
 import type { Activity } from './admin-data'
 import { ActivityList, Badge, DataTable, Facts, LoadState, PageHeading, Panel, RecordLink } from './AdminUi'
 import { dateTime, dollars } from './admin-format'
-import { serviceOffersEnabled } from '../../lib/supabase'
+import { offerInvitationsEnabled, serviceOffersEnabled } from '../../lib/supabase'
 import { useAdminAuth } from './admin-auth-context'
 
 type Dashboard = {
@@ -19,6 +19,9 @@ export function DashboardPage() {
   const query = useAdminQuery<Dashboard, 'admin_dashboard'>('admin_dashboard', {})
   const showOffers = serviceOffersEnabled && Boolean(access?.permissions.includes('quotes.manage'))
   const offers = useAdminQuery<Record<string, number>, 'service_offer_operations'>('service_offer_operations', {}, showOffers)
+  const showInvites = showOffers && offerInvitationsEnabled && Boolean(access?.permissions.includes('customers.invite'))
+  const invitations = useAdminQuery<{quote_id: string; reference: string; attempts: number; next_attempt_at: string | null; state: string}[],
+    'offer_invitation_queue'>('offer_invitation_queue', {}, showInvites)
   if (!query.data) return <><PageHeading title="Operations dashboard" /><LoadState busy={query.busy} error={query.error} retry={query.reload} /></>
   const { screening, cases, pendingFollowUps, recent, activity } = query.data
   const cards = [
@@ -46,6 +49,14 @@ export function DashboardPage() {
         ['Fully paid', offers.data.fullyPaid], ['Expired', offers.data.expired],
         ['Payment exceptions', offers.data.paymentExceptions], ['Failed automation', offers.data.failedAutomation],
         ['Verified service payments', dollars(offers.data.verifiedCents)], ['Outstanding service balances', dollars(offers.data.outstandingCents)],
+      ]} />}
+    </Panel></div>}
+    {showInvites && <div className="mt-6"><Panel title="Offer invitation queue">
+      <LoadState busy={invitations.busy} error={invitations.error} retry={invitations.reload} />
+      {invitations.data && <DataTable items={invitations.data} identify={row => row.quote_id} empty="No offer invitations in your scope." columns={[
+        { label: 'Case', cell: row => row.reference }, { label: 'State', cell: row => <Badge status={row.state} /> },
+        { label: 'Attempts', cell: row => row.attempts },
+        { label: 'Next check', cell: row => row.next_attempt_at && ['queued','sending'].includes(row.state) ? dateTime(row.next_attempt_at) : '—' },
       ]} />}
     </Panel></div>}
     <div className="mt-6 grid gap-4 xl:grid-cols-2">

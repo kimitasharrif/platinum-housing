@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createEmailWorker } from '../functions/send-notifications/handler.ts'
+import { gmailAdapter, resendAdapter } from '../functions/send-notifications/providers.ts'
 
 const secret = 'fixture-worker-authority'.repeat(2)
 const item = { id:'a2000000-0000-4000-8000-000000000001', email:'recipient@example.test', kind:'application_landlord_decision',
@@ -20,6 +21,7 @@ test('email worker sends minimal text with a stable idempotency key and handles 
     assert.equal(input.to,item.email)
     assert.equal(input.idempotencyKey,'phs-notification-'+item.id)
     assert.match(input.text,/https:\/\/portal\.example\.test\/portal\/login$/)
+    assert.match(input.html,/href="https:\/\/portal\.example\.test\/portal\/login"/)
     assert.ok(!input.text.includes(item.id) && !input.text.includes(item.email) && !input.subject.includes('approved'))
     if (!attempts.length) throw new Error('fixture timeout')
     return {status:'sent',providerId:'fixture-receipt'}
@@ -30,6 +32,31 @@ test('email worker sends minimal text with a stable idempotency key and handles 
   const response=await worker(request('Bearer '+secret))
   assert.deepEqual(await response.json(),{claimed:1,finalized:1})
   assert.deepEqual(attempts,['retry','sent'])
+})
+
+test('Gmail reports submission and does not retry an ambiguous SMTP timeout', async () => {
+  const mail = { to:item.email,subject:'Fixture',html:'<p>Fixture</p>',text:'Fixture',idempotencyKey:'phs-notification-'+item.id }
+  const accepted = gmailAdapter({ async sendMail(request) {
+    assert.equal(request.from.address,'platinumhousingsolutions@gmail.com')
+    assert.equal(request.text,mail.text)
+    assert.equal(request.html,mail.html)
+    return {accepted:[item.email]}
+  } })
+  assert.deepEqual(await accepted(mail),{status:'sent',providerId:mail.idempotencyKey})
+  assert.deepEqual(await gmailAdapter({async sendMail(){throw Error('Lost connection')}})(mail),{status:'failed'})
+  assert.deepEqual(await gmailAdapter({async sendMail(){throw {responseCode:451}}})(mail),{status:'retry'})
+})
+
+test('Resend keeps the provider idempotency key and includes both formats', async () => {
+  const mail = { to:item.email,subject:'Fixture',html:'<p>Fixture</p>',text:'Fixture',idempotencyKey:'phs-notification-'+item.id }
+  const send = resendAdapter('fixture','approved@example.test',async (url,request) => {
+    assert.equal(url,'https://api.resend.com/emails')
+    assert.equal(request.headers['Idempotency-Key'],mail.idempotencyKey)
+    assert.equal(JSON.parse(request.body).html,mail.html)
+    assert.equal(JSON.parse(request.body).text,mail.text)
+    return Response.json({id:'provider-fixture'})
+  })
+  assert.deepEqual(await send(mail),{status:'sent',providerId:'provider-fixture'})
 })
 
 test('a stale payment reminder is cancelled before provider dispatch', async () => {

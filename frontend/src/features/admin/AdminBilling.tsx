@@ -4,7 +4,8 @@ import { useSearchParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
 import type { Json } from '../../types/database.types'
 import { createOfferToken } from '../../lib/service-offer-link'
-import { serviceOffersEnabled } from '../../lib/supabase'
+import { offerInvitationsEnabled, serviceDocumentsEnabled, serviceOffersEnabled } from '../../lib/supabase'
+import { ServiceDocumentButton } from '../portal/ServiceDocumentButton'
 import { useAdminAuth } from './admin-auth-context'
 import { approveServiceOffer, runReleaseCommand, useAdminQuery, useReleasePage, uuidPattern } from './admin-data'
 import type { Page } from './admin-data'
@@ -79,12 +80,16 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
     setOfferLink('')
     setEdit({
       title: 'Approve housing assistance application', action: 'offer.approve', id: row.id,
-      payload: () => ({}),
-      run: (_action, _id, _payload, key) => approveServiceOffer(row.id, row.version, token, key),
+      payload: form => ({ invite: form.has('invite') }),
+      run: (_action, _id, payload, key) => approveServiceOffer(row.id, row.version, token, key,
+        Boolean(payload && typeof payload === 'object' && !Array.isArray(payload) && payload.invite === true)),
       content: <>
         <p className="text-sm">Case {row.case_reference} · {row.opportunity}</p>
         <p className="text-sm">Approval reserves the current service fees and terms for the configured offer period. The landlord makes the rental decision.</p>
         <label className="flex gap-2 text-sm"><input type="checkbox" required />I confirmed the customer, opportunity and agreed service charges.</label>
+        {offerInvitationsEnabled && access?.permissions.includes('customers.invite') && <label className="flex gap-2 text-sm">
+          <input name="invite" type="checkbox" />I verified the customer’s identity and saved email through an established channel. Queue an invitation if the account still needs activation.
+        </label>}
       </>,
     })
   }
@@ -136,6 +141,7 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
         { label: 'Verified payments', cell: (row) => dollars(row.verified_cents) },
         { label: 'Actions', cell: (row) => <div className="flex flex-wrap gap-2">
           {(canRecord || canReview) && <RecordLink to={'/admin/payments?invoice=' + row.id}>Payments</RecordLink>}
+          {serviceDocumentsEnabled && row.verified_cents > 0 && <ServiceDocumentButton invoice={row.id} />}
           {canRecord && row.verified_cents < row.total_cents && <Button variant="text" onClick={() => record(row)}>Record payment</Button>}
         </div> },
       ]} />}
@@ -143,10 +149,11 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
         { label: 'Invoice', cell: (row) => row.invoice_number }, { label: 'Receipt', cell: (row) => row.evidence_ref },
         { label: 'Amount', cell: (row) => dollars(row.amount_cents) }, { label: 'Received', cell: (row) => dateTime(row.received_at) },
         { label: 'Status', cell: (row) => <Badge status={row.status} /> },
-        { label: 'Actions', cell: (row) => canReview && !row.recorded_by_you && <div className="flex flex-wrap gap-2">
-          {row.status === 'pending' && <><Button variant="text" onClick={() => review(row, 'verified')}>Verify</Button>
+        { label: 'Actions', cell: (row) => canReview && <div className="flex flex-wrap gap-2">
+          {!row.recorded_by_you && row.status === 'pending' && <><Button variant="text" onClick={() => review(row, 'verified')}>Verify</Button>
             <Button variant="text" onClick={() => review(row, 'rejected')}>Reject</Button></>}
-          {row.status === 'verified' && <Button variant="text" onClick={() => review(row, 'reversed')}>Reverse</Button>}
+          {!row.recorded_by_you && row.status === 'verified' && <Button variant="text" onClick={() => review(row, 'reversed')}>Reverse</Button>}
+          {serviceDocumentsEnabled && row.status === 'verified' && <ServiceDocumentButton invoice={row.invoice_id} payment={row.id} />}
         </div> },
       ]} />}
       {kind === 'catalog' && <DataTable items={rows as Service[]} identify={(row) => row.id} empty="No services found." columns={[

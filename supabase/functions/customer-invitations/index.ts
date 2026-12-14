@@ -1,5 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0'
 import { createInvitationHandler, InvitationError } from './handler.ts'
+import { dispatchCustomerInvitation, OfferMailOutcomeUnknown } from './dispatch.ts'
+import { createHash, timingSafeEqual } from 'node:crypto'
 
 const env = (name: string) => Deno.env.get(name)?.trim() ?? ''
 const url = env('SUPABASE_URL')
@@ -21,7 +23,40 @@ if (!ready) {
     if (error || !data) throw new Error('Invitation processing unavailable')
     return data
   }
-  Deno.serve(createInvitationHandler({
+  async function dispatch(request: string,actor: string,automated = false) {
+    async function requireCurrentOffer() {
+      if (automated) {
+        const check=await admin.rpc('offer_invitation_current',{p_dispatch:request})
+        if (check.error || check.data!==true) throw Error('Offer invitation unavailable')
+      }
+    }
+    await requireCurrentOffer()
+    return dispatchCustomerInvitation({
+      resolve: () => worker(request,actor,'resolve'),
+      async create(target) {
+        const response = await admin.auth.admin.createUser({
+          email:target.email,email_confirm:false,app_metadata:{phs_customer:target.customer},
+        })
+        return response.data.user?.id
+      },
+      async bind(user) {
+        await worker(request,actor,'bind',user)
+        await requireCurrentOffer()
+      },
+      async send(target,user) {
+        const redirectTo = origin+'/portal/activate'
+        if (target.verified) {
+          const { error } = await auth.auth.signInWithOtp({ email:target.email,options:{ shouldCreateUser:false,emailRedirectTo:redirectTo } })
+          if (error) throw error
+        } else {
+          const { data,error } = await admin.auth.admin.inviteUserByEmail(target.email,{ redirectTo })
+          if (error || data.user?.id!==user) throw new Error('Invitation email unavailable')
+        }
+      },
+      accepted: () => worker(request,actor,'accepted'),
+    })
+  }
+  const browser = createInvitationHandler({
     origin,
     async validateSession(token) {
       const { data,error } = await auth.auth.getUser(token)
@@ -36,27 +71,28 @@ if (!ready) {
         ['22023','P0002','23505'].includes(error.code) ? 409 : 503)
       return data
     },
-    async dispatch(request,actor) {
-      const target = await worker(request,actor,'resolve')
-      let user = target.user
-      if (!user) {
-        const created = await admin.auth.admin.createUser({ email:target.email,email_confirm:false,app_metadata:{phs_customer:target.customer} })
-        if (created.error || !created.data.user) {
-          user = (await worker(request,actor,'resolve')).user
-          if (!user) throw new Error('Account setup unavailable')
-        } else user = created.data.user.id
-      }
-      await worker(request,actor,'bind',user)
-      const redirectTo = origin+'/portal/activate'
-      if (target.verified) {
-        const { error } = await auth.auth.signInWithOtp({ email:target.email,options:{ shouldCreateUser:false,emailRedirectTo:redirectTo } })
-        if (error) throw new Error('Activation email unavailable')
-      } else {
-        const { data,error } = await admin.auth.admin.inviteUserByEmail(target.email,{ redirectTo })
-        if (error || data.user?.id!==user) throw new Error('Invitation email unavailable')
-      }
-      await worker(request,actor,'accepted')
-    },
+    dispatch,
     async failed(request,actor) { await worker(request,actor,'failed') },
-  }))
+  })
+  const jobSecret = env('PHS_OFFER_INVITATION_JOB_SECRET')
+  const digest = (value: string) => createHash('sha256').update(value).digest()
+  const expected = digest('Bearer '+jobSecret)
+  Deno.serve(async request => {
+    if (!new URL(request.url).pathname.endsWith('/offer-jobs')) return browser(request)
+    const reply = (status: number) => new Response(null,{status,headers:{'Cache-Control':'no-store'}})
+    if (env('PHS_OFFER_INVITATIONS_ENABLED')!=='true' || jobSecret.length<32) return reply(503)
+    if (request.method!=='POST') return reply(405)
+    if (!timingSafeEqual(expected,digest(request.headers.get('Authorization') ?? ''))) return reply(403)
+    try {
+      const {data,error} = await admin.rpc('claim_offer_invitation')
+      if (error) return reply(503)
+      if (!data) return reply(204)
+      try { await dispatch(data.request,data.actor,true) }
+      catch (error) {
+        if (!(error instanceof OfferMailOutcomeUnknown)) await worker(data.request,data.actor,'failed')
+        return reply(503)
+      }
+      return reply(204)
+    } catch { return reply(503) }
+  })
 }
