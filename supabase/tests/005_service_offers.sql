@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(84);
+select plan(91);
 insert into auth.users(id,email,email_confirmed_at) values
  ('a5000000-0000-4000-8000-000000000001','application-staff@example.test',now()),
  ('a5000000-0000-4000-8000-000000000002','application-finance@example.test',now()),
@@ -183,6 +183,8 @@ select throws_ok($$select public.retry_service_automation_job('a5000000-0000-400
   '42501',null,'customers cannot retry automation jobs');
 set local request.jwt.claims='{"sub":"a5000000-0000-4000-8000-000000000001","aal":"aal2"}';
 select is(public.service_automation_queue('failed')->'items'->0->'history'->0->>'state','failed','queue displays recorded failure');
+select is(public.read_notifications()->'items'->0->>'kind','service_job_failed','supervisor sees a failed automation notice');
+select is(public.read_notifications()->'items'->0->>'entity_id',null,'failure notice exposes no customer or case identifier');
 select is(public.service_automation_queue('failed','UNMATCHED')->>'failed','0','case search narrows scoped metrics');
 select ok(public.retry_service_automation_job('a5000000-0000-4000-8000-000000000044','reminder_24h'),'staff can safely requeue a current failed reminder');
 select ok(not public.retry_service_automation_job('a5000000-0000-4000-8000-000000000044','reminder_24h'),'repeat request cannot reset the active job');
@@ -191,6 +193,9 @@ update ops.service_offer_jobs set state='failed',attempts=5 where quote_id='a500
 set local role authenticated;
 select ok(not public.retry_service_automation_job('a5000000-0000-4000-8000-000000000044','reminder_24h'),'operator retry is capped after another failure');
 reset role;
+select is((select count(*) from app.notifications where kind='service_job_failed'),1::bigint,'repeated failure for the same job is deduplicated');
+update ops.service_offer_invitation_jobs set decision='failed' where quote_id='a5000000-0000-4000-8000-000000000059';
+select is((select count(*) from app.notifications where kind='offer_invitation_failed'),1::bigint,'terminal invitation failure alerts the supervisor');
 
 update ops.email_delivery_configuration set enabled=true;
 insert into app.email_preferences(profile_id,enabled) values('a5000000-0000-4000-8000-000000000003',true);
@@ -202,6 +207,14 @@ select is(public.prepare_service_confirmation_email('a5000000-0000-4000-8000-000
   'a5000000-0000-4000-8000-000000000072')->>'state','retry','incorrect lease cannot dispatch');
 select is(public.prepare_service_confirmation_email('a5000000-0000-4000-8000-000000000070',
   'a5000000-0000-4000-8000-000000000071')->>'state','cancelled','reopened booking cancels a stale confirmation');
+select is((select count(*) from app.notifications where kind='business_email_failed'),0::bigint,'ordinary cancellation does not alert staff');
+insert into ops.email_outbox(id,event_key,recipient_id,kind,state,lease_token,attempt)
+values('a5000000-0000-4000-8000-000000000075','delivery-test:failure-fixture','a5000000-0000-4000-8000-000000000003',
+  'delivery_test','sending','a5000000-0000-4000-8000-000000000076',5);
+select ok(public.notification_email_finish('a5000000-0000-4000-8000-000000000075',
+  'a5000000-0000-4000-8000-000000000076','retry'),'worker records exhausted delivery attempts');
+select results_eq($$select recipient_id from app.notifications where kind='business_email_failed'$$,
+  $$values ('a5000000-0000-4000-8000-000000000001'::uuid)$$,'only the supervisor receives an exhausted email alert');
 select throws_ok($$select public.stripe_live_checkout_reserve(current_setting('phs.offer.invoice')::uuid,
   'a5000000-0000-4000-8000-000000000003','balance','acct_SandboxFixture')$$,'42501',null,'live checkout defaults closed');
 select throws_ok($$update ops.stripe_live_configuration set account_id='acct_SandboxFixture',checkout_enabled=true$$,

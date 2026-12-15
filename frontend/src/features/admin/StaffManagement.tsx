@@ -21,6 +21,10 @@ type StaffDetail = StaffRow & {
   history: { created_at: string; expires_at: string; state: string }[]
   activity: { action: string; created_at: string }[]
 }
+type StaffReadiness = {
+  authCreated: boolean; emailVerified: boolean; staffProfile: boolean; roleAssigned: boolean
+  invitationSubmitted: boolean; activationComplete: boolean; mfaEnrolled: boolean; active: boolean
+}
 
 const accountStates = { active: 'Active', pending: 'Pending invitation', suspended: 'Suspended', revoked: 'Invitation revoked' }
 const statusName = (state: string) => accountStates[state as keyof typeof accountStates] ?? statusLabel(state)
@@ -30,6 +34,7 @@ const invitationStates: Record<string, string> = {
 }
 const activityLabels: Record<string, string> = {
   'staff.invite_requested': 'Invitation requested', 'staff.invite_provider_accepted': 'Email accepted for delivery',
+  'staff.invite_existing_identity': 'Existing sign-in account selected for activation',
   'staff.invite_failed': 'Invitation delivery failed', 'staff.activated': 'Account activated',
   'staff.role_changed': 'Role assignment changed', 'staff.role_updated': 'Role assignment changed',
   'staff.edit': 'Profile updated', 'staff.role': 'Role updated', 'staff.suspend': 'Account suspended',
@@ -41,14 +46,15 @@ const deliveryNotice = 'Staff invitations are paused. The official Gmail SMTP se
 async function inviteStaff(_action: string, id: string | null, profile: Json, request: string) {
   if (!staffManagementEnabled) throw new AdminDataError(deliveryNotice)
   if (!supabase) throw new AdminDataError('Staff invitations are unavailable.')
+  const { reuseIdentity, ...staffProfile } = profile as { reuseIdentity?: true } & Record<string, Json>
   const { data, error } = await supabase.functions.invoke<{ state: string }>('staff-invitations', {
-    body: id ? { request, staff: id } : { request, profile }, timeout: 20_000,
+    body: id ? { request, staff: id } : { request, profile: staffProfile, ...(reuseIdentity ? { reuseIdentity } : {}) }, timeout: 20_000,
   })
   if (error instanceof FunctionsHttpError) {
     const status = error.context.status
     if (status === 401 || status === 403) throw new AdminDataError('A current Super Administrator session with MFA is required.', true)
     if (status === 429) throw new AdminDataError('Wait before sending another invitation. The invitation limit may have been reached.')
-    if (status === 409) throw new AdminDataError('This email may already have an Auth or staff account. Review the staff directory and existing invitations.')
+    if (status === 409) throw new AdminDataError('Review existing staff and customer records. If this is the intended staff member’s existing sign-in account, confirm that selection before trying again.')
     if (status === 502) throw new AdminDataError('Email delivery could not be confirmed. Check the invitation history and have an operator verify Supabase SMTP before resending.')
     if (status === 503) throw new AdminDataError('Staff invitation delivery is unavailable. Ask an operator to check the staff invitation service and its SMTP configuration.')
   }
@@ -155,9 +161,14 @@ export function StaffManagement() {
       </nav>}
     </Panel>
     {dialog && <CommandDialog title="Add staff member" action="invite" id={null} submitLabel="Invite staff member"
-      submitDisabled={!staffManagementEnabled} run={inviteStaff} format={form => ({ ...profileFrom(form),email:formText(form,'email'),role:formText(form,'role') })}
+      submitDisabled={!staffManagementEnabled} run={inviteStaff} format={form => ({ ...profileFrom(form),email:formText(form,'email'),role:formText(form,'role'),
+        ...(form.has('reuseIdentity') ? { reuseIdentity: true } : {}) })}
       onDone={state => { setFeedback(inviteMessage(state)); close() }} onClose={close}>
       <ProfileFields /><RoleField roles={roles} />
+      <label className="flex items-start gap-2 text-sm text-navy">
+        <input name="reuseIdentity" type="checkbox" className="mt-1" />
+        I confirmed that any existing sign-in account at this address belongs to this staff member and should be used for activation.
+      </label>
       {!staffManagementEnabled && <InvitationReadiness audience="staff" />}
       <p className="text-sm text-muted">The invitation expires after one hour. The staff member must set a password and enroll an authenticator before access is granted.</p>
     </CommandDialog>}
@@ -180,6 +191,7 @@ const consequences = {
 export function StaffDetailPage() {
   const { id } = useParams()
   const query = useAdminQuery<StaffDetail,'staff_directory_read'>('staff_directory_read',{ p_staff:id }, Boolean(id && uuidPattern.test(id)))
+  const readiness = useAdminQuery<StaffReadiness,'staff_account_readiness'>('staff_account_readiness',{ p_staff:id! }, Boolean(id && uuidPattern.test(id)))
   const roles = useAdminQuery<StaffDirectory,'staff_directory_read'>('staff_directory_read',{})
   const [action,setAction] = useState<Action>()
   const [feedback,setFeedback] = useState('')
@@ -192,7 +204,7 @@ export function StaffDetailPage() {
   const canResend = staff?.status === 'revoked' || staff?.status === 'pending'
   if (canResend && staffManagementEnabled) available.push('invite')
   if (staff?.status === 'pending') available.push('revoke')
-  function close() { setAction(undefined); query.reload() }
+  function close() { setAction(undefined); query.reload(); readiness.reload() }
   return <>
     <PageHeading title={staff?.name ?? 'Staff profile'}><RecordLink to="/admin/users">Staff directory</RecordLink></PageHeading>
     {feedback && <p className="mb-4" role="status">{feedback}</p>}
@@ -208,6 +220,12 @@ export function StaffDetailPage() {
         {staff.editable && <div className="mt-4 flex flex-wrap gap-2">{available.map(item => <Button key={item}
           variant="outline" disabled={item==='role' && !roleList.length} onClick={() => { setFeedback(''); setAction(item) }}>{actions[item]}</Button>)}</div>}
       </Panel>
+      {readiness.data && <Panel title="Account readiness"><Facts items={([
+        ['Sign-in account exists',readiness.data.authCreated],['Email verified',readiness.data.emailVerified],
+        ['Staff profile created',readiness.data.staffProfile],['Role assigned',readiness.data.roleAssigned],
+        ['Invitation accepted for delivery',readiness.data.invitationSubmitted],['Activation completed',readiness.data.activationComplete],
+        ['Authenticator enrolled',readiness.data.mfaEnrolled],['Account active',readiness.data.active],
+      ] as const).map(([label,value]) => [label,value ? 'Yes' : 'No'])} /></Panel>}
       <Panel title="Roles and permissions">
         <LoadState busy={roles.busy} error={roles.error} retry={roles.reload} />
         {roleList.filter(role => staff.roles.includes(role.code)).map(role => <details key={role.code} className="my-2">

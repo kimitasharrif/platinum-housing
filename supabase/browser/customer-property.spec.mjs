@@ -12,6 +12,47 @@ test.beforeEach(async ({page}) => {
   })))
 })
 
+test('sign-in shows accurate workspace access for roleless, pending, and customer accounts', async ({page}) => {
+  let workspace = 'unassigned'
+  await page.route('http://127.0.0.1:54321/**',route=>{
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/admin_access')) return route.fulfill({json:{staff:false,aal:'aal1',permissions:[]}})
+    if (path.endsWith('/account_workspace')) return route.fulfill({json:workspace})
+    return route.fulfill({status:403,json:{}})
+  })
+  await page.goto('/admin/login')
+  await expect(page.getByRole('heading',{name:'No staff role assigned'})).toBeVisible()
+  workspace = 'staff_verify_email'
+  await page.reload()
+  await expect(page.getByRole('heading',{name:'Verify your staff email'})).toBeVisible()
+  workspace = 'staff_suspended'
+  await page.reload()
+  await expect(page.getByRole('heading',{name:'Staff account suspended'})).toBeVisible()
+  workspace = 'customer'
+  await page.reload()
+  await expect(page).toHaveURL(/\/portal$/)
+})
+
+test('terminal automation failures appear in the staff inbox with operational links', async ({page}) => {
+  const notices = ['service_job_failed','offer_invitation_failed','business_email_failed'].map((kind,index) => ({
+    id: 'notice-'+index, kind, created_at: new Date().toISOString(), read_at: null, entity_id: null,
+  }))
+  await page.route('http://127.0.0.1:54321/**',route=>{
+    const path = new URL(route.request().url()).pathname
+    if(path.endsWith('/admin_access')) return route.fulfill({json:{staff:true,aal:'aal2',permissions:['inventory.manage','screening.read']}})
+    if(path.endsWith('/read_notifications')) return route.fulfill({json:{unread:notices.length,items:notices}})
+    if(path.endsWith('/property_directory')) return route.fulfill({json:{items:[],counts:{total:0,verified:0,candidate:0,expired:0,unavailable:0}}})
+    return route.fulfill({status:403,json:{}})
+  })
+  await page.goto('/admin/properties')
+  await page.getByLabel('Notifications, 3 unread').click()
+  await expect(page.getByText('Service automation job needs review')).toBeVisible()
+  await expect(page.getByText('Automatic customer invitation needs review')).toBeVisible()
+  await expect(page.getByText('Business email delivery needs review')).toBeVisible()
+  await expect(page.getByRole('link',{name:'Open settings'})).toHaveAttribute('href','/admin/settings')
+  await expect(page.getByRole('link',{name:'View request'})).toHaveCount(0)
+})
+
 test('ordinary customer invitations use the scoped direct form', async ({page}) => {
   const sent=[]
   const sendingEnabled=process.env.VITE_CUSTOMER_INVITATIONS==='true'

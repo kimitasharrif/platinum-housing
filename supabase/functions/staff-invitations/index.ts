@@ -42,7 +42,9 @@ if (env('PHS_STAFF_INVITATIONS_ENABLED') !== 'true' || !url || !publicKey || !se
     },
     async reserve(token,input) {
       const staff = createClient(url,publicKey,{ ...options,global:{ headers:{ Authorization:'Bearer '+token } } })
-      const { data,error } = await staff.rpc('staff_invitation_reserve',{
+      const { data,error } = input.reuseIdentity ? await staff.rpc('staff_invitation_reserve_existing',{
+        p_request:input.request,p_profile:input.profile,
+      }) : await staff.rpc('staff_invitation_reserve',{
         p_request:input.request,p_staff:input.staff,p_profile:input.profile,
       })
       if (error) throw new InvitationError(error.code==='42501' ? 403 : error.code==='P0001' ? 429 :
@@ -50,6 +52,16 @@ if (env('PHS_STAFF_INVITATIONS_ENABLED') !== 'true' || !url || !publicKey || !se
       return data
     },
     async dispatch(request,actor) {
+      const existing = await admin.rpc('staff_invitation_existing_target',{p_request:request,p_actor:actor})
+      if (existing.error && existing.error.code!=='PGRST202') throw new Error('Staff identity unavailable')
+      if (existing.data) {
+        const target = existing.data
+        const { error } = await admin.auth.admin.updateUserById(target.user,{
+          app_metadata:{phs_staff_invite:target.staff},
+          user_metadata:{phs_staff_name:target.name,phs_staff_role:target.roleLabel},
+        })
+        if (error) throw new Error('Staff email setup unavailable')
+      }
       const target = await worker(request,actor,'resolve')
       let user = target.user
       const metadata = { phs_staff_name:target.name,phs_staff_role:target.roleLabel }
@@ -61,7 +73,7 @@ if (env('PHS_STAFF_INVITATIONS_ENABLED') !== 'true' || !url || !publicKey || !se
       }
       await worker(request,actor,'bind',user)
       const redirectTo = origin+'/admin/activate'
-      if (target.verified) {
+      if (target.verified || existing.data) {
         const updated = await admin.auth.admin.updateUserById(user,{ user_metadata:metadata })
         if (updated.error) throw new Error('Staff email setup unavailable')
         const { error } = await auth.auth.signInWithOtp({ email:target.email,options:{ shouldCreateUser:false,emailRedirectTo:redirectTo } })

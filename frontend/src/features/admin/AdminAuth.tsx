@@ -42,7 +42,13 @@ export function AdminAuth({ children }: { children: ReactNode }) {
       if (!client || !token) return
       try {
         const { data, error } = await client.rpc('admin_access')
-        if (active) setSnapshot({ token, access: error ? null : data as unknown as AdminAccess })
+        const access = error ? null : data as unknown as AdminAccess
+        if (access && !access.staff) {
+          const workspace = await client.rpc('account_workspace')
+          if (!workspace.error) access.workspace = workspace.data
+          else if (workspace.error.code !== 'PGRST202') access.workspace = 'unavailable'
+        }
+        if (active) setSnapshot({ token, access })
       } catch {
         if (active) setSnapshot({ token, access: null })
       }

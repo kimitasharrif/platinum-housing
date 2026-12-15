@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(42);
+select plan(62);
 
 insert into auth.users(id,email,email_confirmed_at,encrypted_password,raw_app_meta_data) values
  ('d4000000-0000-4000-8000-000000000001','staff-supervisor@example.test',now(),'fixture','{}'),
@@ -137,5 +137,70 @@ select is((select outcome from ops.audit_logs where entity_id='d4000000-0000-400
 reset role;
 select is((select count(*) from ops.audit_logs where entity_id='d4000000-0000-4000-8000-000000000011'
  and action in ('staff.activated','staff.suspend','staff.restore','staff.revoke_sessions')),4::bigint,'managed lifecycle changes are audited');
+insert into auth.users(id,email,email_confirmed_at,encrypted_password,raw_app_meta_data) values
+ ('d4000000-0000-4000-8000-000000000006','existing-staff@example.test',now(),'old-password-fixture','{}'),
+ ('d4000000-0000-4000-8000-000000000007','unverified-staff@example.test',null,'old-password-fixture','{}');
+insert into app.customers(id,first_name,last_name,email,preference,status)
+values('d4000000-0000-4000-8000-000000000053','Customer','Fixture','staff-customer@example.test','email','provisional');
+set local role authenticated;
+select pg_temp.staff_claims('06','aal1');
+select is(public.account_workspace(),'unassigned','verified Auth identity alone has no workspace');
+select pg_temp.staff_claims('02','aal2');
+select throws_ok($$select public.staff_invitation_reserve_existing(gen_random_uuid(),
+  '{"name":"Fixture","email":"existing-staff@example.test","role":"admin"}')$$,'42501',null,'operations staff cannot reuse existing identities');
+select pg_temp.staff_claims('01','aal2');
+select throws_ok($$select public.staff_invitation_reserve_existing(gen_random_uuid(),
+  '{"name":"Fixture","email":"staff-customer@example.test","role":"admin"}')$$,'23505',null,'saved customer email cannot be converted');
+select throws_ok($$select public.staff_invitation_reserve_existing(gen_random_uuid(),
+  '{"name":"Fixture","email":"staff-supervisor@example.test","role":"admin"}')$$,'23505',null,'active supervisor cannot be adopted');
+select is(public.staff_invitation_reserve_existing('d4000000-0000-4000-8000-000000000016',
+  '{"name":"Fixture","email":"existing-staff@example.test","role":"admin"}')->>'state','reserved','supervisor can reserve reuse of a verified roleless identity');
+select is(public.staff_invitation_reserve_existing('d4000000-0000-4000-8000-000000000017',
+  '{"name":"Fixture","email":"unverified-staff@example.test","role":"admin"}')->>'state','reserved','supervisor can reserve reuse of an unverified roleless identity');
+select is(public.staff_account_readiness('d4000000-0000-4000-8000-000000000016')->>'roleAssigned','false','reservation leaves role unassigned');
+select is(public.staff_account_readiness('d4000000-0000-4000-8000-000000000016')->>'staffProfile','true','pending managed profile is visible to a supervisor');
+select is(public.staff_account_readiness('d4000000-0000-4000-8000-000000000017')->>'emailVerified','false','reservation does not verify email');
+reset role;
+set local role service_role;
+select is(public.staff_invitation_existing_target('d4000000-0000-4000-8000-000000000016',
+  'd4000000-0000-4000-8000-000000000001')->>'user','d4000000-0000-4000-8000-000000000006','worker adopts the existing Auth UUID');
+reset role;
+update auth.users set raw_app_meta_data='{"phs_staff_invite":"d4000000-0000-4000-8000-000000000016"}'
+where id='d4000000-0000-4000-8000-000000000006';
+set local role service_role;
+select public.staff_invitation_worker('d4000000-0000-4000-8000-000000000016','d4000000-0000-4000-8000-000000000001','bind',
+  'd4000000-0000-4000-8000-000000000006');
+select public.staff_invitation_worker('d4000000-0000-4000-8000-000000000016','d4000000-0000-4000-8000-000000000001','accepted');
+reset role;
+insert into auth.sessions(id,user_id,created_at) values
+ ('d4000000-0000-4000-8000-000000000026','d4000000-0000-4000-8000-000000000006',clock_timestamp());
+set local role authenticated;
+select pg_temp.staff_claims('06','aal1','26','[{"method":"otp"}]');
+select is(public.account_workspace(),'staff_verify_email','an invited identity sees email activation instructions');
+select set_config('phs.test.staff_proof',public.staff_activate()->>'proof',true) is not null;
+select ok(length(current_setting('phs.test.staff_proof'))=36,'mailbox proof produces a private activation continuation');
+select is(public.account_workspace(),'staff_continue','pending staff sees activation resumption state');
+reset role;
+insert into auth.sessions(id,user_id,created_at) values
+ ('d4000000-0000-4000-8000-000000000027','d4000000-0000-4000-8000-000000000006',clock_timestamp());
+insert into auth.mfa_factors(id,user_id,factor_type,status) values
+ ('d4000000-0000-4000-8000-000000000036','d4000000-0000-4000-8000-000000000006','totp','verified');
+set local role authenticated;
+select pg_temp.staff_claims('06','aal2','27','[{"method":"password"},{"method":"totp"}]');
+select is(public.staff_activate(true,current_setting('phs.test.staff_proof'))->>'state','unavailable','old password cannot activate the reused identity');
+reset role;
+update auth.users set encrypted_password='new-password-fixture' where id='d4000000-0000-4000-8000-000000000006';
+set local role authenticated;
+select is(public.staff_activate(true)->>'state','unavailable','password and MFA without the private continuation cannot activate');
+select pg_temp.staff_claims('06','aal1','27','[{"method":"password"}]');
+select is(public.staff_activate(true,current_setting('phs.test.staff_proof'))->>'state','mfa_required','continuation requires verified MFA');
+select pg_temp.staff_claims('06','aal2','27','[{"method":"password"},{"method":"totp"}]');
+select is(public.staff_activate(true,current_setting('phs.test.staff_proof'))->>'state','active','approved existing identity activates after fresh password and MFA');
+select ok(public.admin_access()->'permissions' ?& array['dashboard.read','screening.review','customers.manage',
+  'cases.manage','inventory.manage','matches.manage','quotes.manage'],'Operations administrator receives approved operations permissions');
+select ok(not (public.admin_access()->'permissions' ?| array['staff.manage','settings.manage','payments.verify','scope.all','customers.invite']),
+  'Operations administrator retains restricted scope and separation of duties');
+select is(public.account_workspace(),'staff','activated staff are routed to administration');
+reset role;
 select * from finish();
 rollback;

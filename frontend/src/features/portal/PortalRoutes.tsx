@@ -419,6 +419,7 @@ function InvoicePage() {
 
 function PortalAccess() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
+  const [workspace, setWorkspace] = useState<{ token: string; kind: string | null }>()
   const [params] = useSearchParams()
   const invite = params.get('invite')
   useEffect(() => {
@@ -426,8 +427,23 @@ function PortalAccess() {
     const { data } = supabase.auth.onAuthStateChange((_event, session) => setSession(session))
     return () => data.subscription.unsubscribe()
   }, [])
+  const token = session?.access_token
+  useEffect(() => {
+    if (!supabase || !token) return
+    let active = true
+    void supabase.rpc('account_workspace').then(result => {
+      if (active) setWorkspace({ token, kind: result.error ? null : result.data })
+    }, () => { if (active) setWorkspace({ token, kind: null }) })
+    return () => { active = false }
+  }, [token])
   if (!supabase || session === null) return <Login invite={invite} />
   if (session === undefined) return <Shell><p role="status">Loading customer portal…</p></Shell>
+  if (workspace && workspace.token === token && (workspace.kind === 'staff' || workspace.kind?.startsWith('staff_'))) {
+    return <Shell showAccount><Panel title="Use the staff workspace">
+      <p>Your account is associated with administration.</p>
+      <RecordLink to="/admin/login">Open administration</RecordLink>
+    </Panel></Shell>
+  }
   return <Shell key={session.user.id} showAccount><Routes>
     <Route index element={<SummaryPage />} />
     <Route path="login" element={<Navigate to={invite && uuidPattern.test(invite) ? '/portal/accept-invite?invite=' + invite : '/portal'} replace />} />

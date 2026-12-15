@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AdminAuth } from './AdminAuth'
-import { AdminGuard, ForgotPasswordPage, LoginPage, MfaPage, ResetPasswordPage } from './AdminAuthPages'
+import { AdminAccountNotice, AdminGuard, ForgotPasswordPage, LoginPage, MfaPage, ResetPasswordPage } from './AdminAuthPages'
+import { adminHome } from './admin-landing'
 import { DashboardPage } from './AdminDashboard'
 import { CaseDetailPage, CustomerDetailPage, ScreeningDetailPage } from './AdminDetails'
 import { AdminLayout } from './AdminLayout'
@@ -11,7 +12,6 @@ import { useAdminAuth } from './admin-auth-context'
 import { InventoryPage } from './AdminInventory'
 import { BillingPage } from './AdminBilling'
 import { AuditPage } from './AdminAudit'
-import { staffHome } from './auth-state'
 import { ApplicationDetail, ApplicationList } from '../applications/ApplicationPages'
 import { rentalApplicationsEnabled, releaseOperationsEnabled, staffManagementEnabled } from '../../lib/supabase'
 import { AdminReports } from './AdminOperations'
@@ -34,13 +34,14 @@ function FinanceAccess({ kind }: { kind: 'invoices' | 'payments' }) {
 
 function AdminHome() {
   const { access } = useAdminAuth()
-  return <Navigate to={staffHome(access)} replace />
+  return <Navigate to={adminHome(access)} replace />
 }
 
 export default function AdminRoutes() {
   return <AdminAuth><Routes>
     <Route index element={<AdminGuard><AdminHome /></AdminGuard>} />
     <Route path="login" element={<LoginPage />} />
+    <Route path="account" element={<AdminGuard><AdminAccountNotice /></AdminGuard>} />
     <Route path="forgot-password" element={<ForgotPasswordPage />} />
     <Route path="reset-password" element={<ResetPasswordPage />} />
     <Route path="mfa" element={<MfaPage />} />

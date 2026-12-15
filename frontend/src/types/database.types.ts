@@ -708,7 +708,11 @@ isOneToOne: false
 "staff_account_manage":
 { Args: { p_staff: string; p_action: string; p_profile?: Json }; Returns: boolean },
 "staff_activate":
-{ Args: { p_accept?: boolean }; Returns: Json },
+{ Args: { p_accept?: boolean; p_proof?: string }; Returns: Json },
+"account_workspace":
+{ Args: Record<PropertyKey, never>; Returns: string },
+"staff_account_readiness":
+{ Args: { p_staff: string }; Returns: Json },
 "staff_invitation_reserve":
 { Args: { p_request: string; p_staff?: string; p_profile?: Json }; Returns: Json },
 "staff_invitation_worker":

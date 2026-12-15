@@ -1,5 +1,11 @@
 # Changelog
 
+## Staff access and integration follow-up
+
+- Added an explicit Super Administrator invitation path for eligible existing Auth identities, with a fresh email challenge, new password and verified MFA before role assignment.
+- Added staff readiness indicators, role-specific administration landing pages and account-specific recovery messages.
+- Added terminal automation, invitation and business email failures to the Super Administrator notification bell.
+
 ## Unreleased
 
 - Made the direct customer invitation panel available while sending is paused and removed normal Auth UUID provisioning.

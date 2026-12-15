@@ -46,6 +46,17 @@ test('staff invite normalizes email and dispatches only after a successful reser
   assert.deepEqual(await response.json(),{ state:'provider_accepted' })
 })
 
+test('reuse requires affirmative confirmation and a successful authorized reservation', async () => {
+  const invalid = handler({ reserve:unexpected })
+  assert.equal((await invalid(request({ ...input,reuseIdentity:'true' }))).status,400)
+  assert.equal((await invalid(request({ request:id,staff:id,reuseIdentity:true }))).status,400)
+  const conflicting = handler({ reserve:async (_token,item) => {
+    assert.equal(item.reuseIdentity,true)
+    throw new InvitationError(409)
+  } })
+  assert.equal((await conflicting(request({ ...input,reuseIdentity:true }))).status,409)
+})
+
 test('retries do not send another email and provider rejection is surfaced', async () => {
   const existing = await handler({ reserve:async () => ({ state:'sending' }) })(request({ request:id,staff:id }))
   assert.equal(existing.status,202)

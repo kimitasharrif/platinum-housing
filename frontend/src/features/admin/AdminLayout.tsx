@@ -3,11 +3,11 @@ import { Bell, Building2, ChevronDown, ClipboardList, ContactRound, CreditCard, 
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
 import { AdminSignOut } from './AdminAuthPages'
+import { adminHome } from './admin-landing'
 import { useAdminAuth } from './admin-auth-context'
 import { runAdminCommand, useAdminQuery } from './admin-data'
 import { RecordLink } from './AdminUi'
 import { dateTime } from './admin-format'
-import { staffHome } from './auth-state'
 import { rentalApplicationsEnabled, releaseOperationsEnabled } from '../../lib/supabase'
 
 const navigation = [
@@ -34,6 +34,11 @@ const navigation = [
   { label: 'Audit history', path: '/admin/audit', icon: ClipboardList, permissions: ['audit.read'] },
 ]
 type Notice = { id: string; kind: string; created_at: string; read_at: string | null; entity_id: string | null }
+const automationNotices: Record<string, { label: string; to: string; action: string }> = {
+  service_job_failed: { label: 'Service automation job needs review', to: '/admin/dashboard', action: 'Open dashboard' },
+  offer_invitation_failed: { label: 'Automatic customer invitation needs review', to: '/admin/dashboard', action: 'Open dashboard' },
+  business_email_failed: { label: 'Business email delivery needs review', to: '/admin/settings', action: 'Open settings' },
+}
 
 function Notifications() {
   const query = useAdminQuery<{ unread: number; items: Notice[] }, 'read_notifications'>('read_notifications', {})
@@ -50,17 +55,21 @@ function Notifications() {
       {query.error && <p className="mt-3 text-sm text-error" role="alert">{query.error}</p>}
       {failure && <p className="mt-3 text-sm text-error" role="alert">{failure}</p>}
       {query.data?.items.length === 0 && <p className="mt-3 text-sm text-muted">You have no notices.</p>}
-      <ul className="mt-2 max-h-96 divide-y divide-line overflow-y-auto">{query.data?.items.map((notice) => <li key={notice.id} className="py-3 text-sm">
-        <p className="font-semibold">{notice.kind === 'screening_assigned' ? 'Screening assigned' : 'New screening request'}</p>
-        <p className="my-1 text-xs text-muted">{dateTime(notice.created_at)}</p>
-        {notice.entity_id && <RecordLink to={'/admin/screening/' + notice.entity_id}>View request</RecordLink>}
-        {!notice.read_at && <Button variant="text" disabled={Boolean(pending)} onClick={async () => {
-          setPending(notice.id); setFailure('')
-          try { await runAdminCommand('notifications.read', notice.id, {}, crypto.randomUUID()); query.reload() }
-          catch { setFailure('Unable to mark the notice as read.') }
-          finally { setPending(null) }
-        }}>Mark read</Button>}
-      </li>)}</ul>
+      <ul className="mt-2 max-h-96 divide-y divide-line overflow-y-auto">{query.data?.items.map((notice) => {
+        const automation = Object.hasOwn(automationNotices, notice.kind) ? automationNotices[notice.kind] : undefined
+        return <li key={notice.id} className="py-3 text-sm">
+          <p className="font-semibold">{automation?.label ?? (notice.kind === 'screening_assigned' ? 'Screening assigned' : 'New screening request')}</p>
+          <p className="my-1 text-xs text-muted">{dateTime(notice.created_at)}</p>
+          {automation && <RecordLink to={automation.to}>{automation.action}</RecordLink>}
+          {notice.entity_id && <RecordLink to={'/admin/screening/' + notice.entity_id}>View request</RecordLink>}
+          {!notice.read_at && <Button variant="text" disabled={Boolean(pending)} onClick={async () => {
+            setPending(notice.id); setFailure('')
+            try { await runAdminCommand('notifications.read', notice.id, {}, crypto.randomUUID()); query.reload() }
+            catch { setFailure('Unable to mark the notice as read.') }
+            finally { setPending(null) }
+          }}>Mark read</Button>}
+        </li>
+      })}</ul>
     </div>
   </details>
 }
@@ -73,7 +82,7 @@ export function AdminLayout() {
   const expanded = expandedAt === current.pathname
   const allowed = navigation.filter((item) => item.permissions.some((permission) => auth.access?.permissions.includes(permission)))
   const section = allowed.find((item) => current.pathname.startsWith(item.path))
-  const home = staffHome(auth.access)
+  const home = adminHome(auth.access)
 
   const links = allowed.map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} onClick={() => setExpandedAt(null)}
     className={({ isActive }) => 'flex min-h-11 items-center gap-3 rounded-panel px-3 text-sm font-semibold ' + (isActive ? 'bg-white text-navy' : 'text-white/85 hover:bg-white/10 hover:text-white')}>

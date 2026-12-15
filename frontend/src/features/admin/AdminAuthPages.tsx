@@ -3,10 +3,11 @@ import type { FormEvent, ReactNode } from 'react'
 import { Eye, EyeOff, LockKeyhole } from 'lucide-react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
-import { supabase } from '../../lib/supabase'
+import { staffManagementEnabled, supabase } from '../../lib/supabase'
 import { exchangeRecovery } from '../../lib/auth-recovery'
 import { useAdminAuth } from './admin-auth-context'
-import { protectedDestination, staffHome } from './auth-state'
+import { protectedDestination } from './auth-state'
+import { adminHome } from './admin-landing'
 import { staffActivationState } from './staff-activation-state'
 
 export function AuthFrame({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
@@ -55,6 +56,33 @@ export function AdminSignOut() {
   </div>
 }
 
+const accountMessages: Record<string, [string, string]> = {
+  staff_suspended: ['Staff account suspended', 'Contact your Super Administrator to review your account status.'],
+  staff_pending: ['Staff invitation pending', 'Ask your Super Administrator to confirm the invitation status.'],
+  staff_revoked: ['Staff invitation revoked', 'Ask your Super Administrator for a new invitation.'],
+  staff_expired: ['Staff invitation expired', 'Ask your Super Administrator to resend the invitation.'],
+  staff_invite_failed: ['Staff invitation needs attention', 'Ask your Super Administrator to check delivery and resend the invitation.'],
+  staff_verify_email: ['Verify your staff email', 'Open the activation link in your staff invitation email.'],
+  staff_continue: ['Complete staff activation', 'Finish setting a password and verifying your authenticator to activate your account.'],
+  staff: ['No administration pages available', 'Ask your Super Administrator to review your assigned permissions.'],
+  unavailable: ['Unable to verify account status', 'Try again to check your account status.'],
+}
+
+export function AdminAccountNotice() {
+  const auth = useAdminAuth()
+  const workspace = auth.access?.workspace ?? (auth.access?.staff ? 'staff' : 'unassigned')
+  if (workspace === 'customer') return <Navigate to="/portal" replace />
+  const [title, description] = Object.hasOwn(accountMessages, workspace) ? accountMessages[workspace] :
+    ['No staff role assigned', 'Ask your Super Administrator to send a staff invitation or review your access.']
+  return <AuthFrame title={title} description={description}>
+    <div className="grid gap-4">
+      {workspace === 'staff_continue' && staffManagementEnabled && <Link className="font-semibold underline" to="/admin/activate">Complete activation</Link>}
+      {workspace === 'unavailable' && <Button variant="outline" onClick={auth.refresh}>Try again</Button>}
+      <AdminSignOut />
+    </div>
+  </AuthFrame>
+}
+
 export function AdminGuard({ permission, children }: { permission?: string; children: ReactNode }) {
   const auth = useAdminAuth()
   const result = protectedDestination(auth.stage, !permission || auth.access?.permissions.includes(permission) === true)
@@ -63,14 +91,17 @@ export function AdminGuard({ permission, children }: { permission?: string; chil
   if (auth.stage === 'loading') return <AuthFrame title="Checking access"><p role="status">Loading your session…</p></AuthFrame>
   if (auth.stage === 'unconfigured') return <AuthFrame title="Administration unavailable" description="The administrator connection has not been configured." />
   if (auth.stage === 'error') return <AuthFrame title="Unable to verify access"><Button variant="outline" onClick={auth.refresh}>Try again</Button> <AdminSignOut /></AuthFrame>
-  return <AuthFrame title="Access restricted" description="This account does not have permission to use this page."><AdminSignOut /></AuthFrame>
+  if (auth.stage === 'ready') return <AuthFrame title="Page unavailable for your role" description="Your staff role has access to other administration pages.">
+    <div className="grid gap-4"><Link className="font-semibold underline" to={adminHome(auth.access)}>Return to your workspace</Link><AdminSignOut /></div>
+  </AuthFrame>
+  return <AdminAccountNotice />
 }
 
 export function LoginPage() {
   const auth = useAdminAuth()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  if (auth.stage === 'ready') return <Navigate to={staffHome(auth.access)} replace />
+  if (auth.stage === 'ready') return <Navigate to={adminHome(auth.access)} replace />
   if (auth.stage === 'mfa') return <Navigate to="/admin/mfa" replace />
   if (auth.stage !== 'guest') return <AdminGuard><></></AdminGuard>
 
@@ -203,7 +234,7 @@ export function MfaPage({ activation = false }: { activation?: boolean }) {
     void loadFactors().catch(() => { if (active) setError('Could not load your verification methods.') })
     return () => { active = false }
   }, [activation, canVerify, factorRefresh, navigate])
-  if (auth.stage === 'ready') return <Navigate to={staffHome(auth.access)} replace />
+  if (auth.stage === 'ready') return <Navigate to={adminHome(auth.access)} replace />
   if (activation && !auth.email && auth.stage !== 'loading') return <Navigate to="/admin/activate" replace />
   if (!activation && !canVerify) return <AdminGuard><></></AdminGuard>
 
@@ -250,7 +281,7 @@ export function MfaPage({ activation = false }: { activation?: boolean }) {
     finally { setBusy(false) }
   }
 
-  return <AuthFrame title="Verify your sign-in" description="Use a time-based authenticator to protect access to applicant records.">
+  return <AuthFrame title={factors?.length === 0 ? 'Set up multi-factor authentication' : 'Verify your sign-in'} description="Use a time-based authenticator to protect access to applicant records.">
     {!factors && !error && <p role="status">Loading verification methods…</p>}
     {!factors && error && <Button variant="outline" onClick={() => { setError(''); setFactorRefresh((n) => n + 1) }}>Retry loading methods</Button>}
     {factors?.length === 0 && !setup && <Button variant="navy" disabled={busy} onClick={() => void enroll()}>Set up an authenticator</Button>}
