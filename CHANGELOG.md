@@ -1,5 +1,11 @@
 # Changelog
 
+## Express Housing Workflow
+
+- Added consolidated screening approval and scoped operations filters with existing case, match, quotation, and audit operations.
+- Added desktop and mobile customer portal links, a gated email code sign-in flow, and a service-first account dashboard.
+- Kept approved payment policy, permission, invitation, and provider checks in the existing backend paths.
+
 ## Customer invitation conflict correction
 
 - Added authorized reuse of eligible existing sign-in accounts with fresh mailbox proof and password setup before portal activation.

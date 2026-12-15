@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { Button } from '../../components/ui/Button'
 import { customerInvitationsEnabled, supabase } from '../../lib/supabase'
@@ -72,17 +73,26 @@ async function manage(action: string, customer: string | null, payload: Json, re
 
 export function CustomerPortalCard({ customer }: { customer: CustomerDetail }) {
   const status = useAdminQuery<Status,'customer_invitation_manage'>('customer_invitation_manage',{ p_customer:customer.id })
-  const [action,setAction] = useState<'send'|'revoke'|'suspend'|'restore'|null>(null)
+  const [selectedAction,setAction] = useState<'send'|'revoke'|'suspend'|'restore'|null>(null)
   const [identityReview,setIdentityReview] = useState(false)
   const [replacePending,setReplacePending] = useState(false)
   const [feedback,setFeedback] = useState('')
+  const [search,setSearch] = useSearchParams()
   const item = status.data
+  const plannedCase = search.get('inviteCase')
+  const initialCase = customer.cases.find(candidate => candidate.id===plannedCase)?.id
+  const plannedInvite = initialCase && item?.account==='unlinked' && customer.status==='provisional' && customer.email
+  const action = selectedAction ?? (plannedInvite ? 'send' : null)
+  const replacing = selectedAction ? replacePending : item?.state==='pending'
   const name = customer.first_name + ' ' + customer.last_name
   const titles = {send:'Invite customer',revoke:'Revoke invitation',suspend:'Suspend portal access',restore:'Restore portal access'}
   const dates = (date: string | null) => date ? dateTime(date) : 'Unavailable'
-  function close() { setAction(null); status.reload() }
+  function close() {
+    if (plannedCase) setSearch(previous => {const next=new URLSearchParams(previous);next.delete('inviteCase');return next},{replace:true})
+    setAction(null); status.reload()
+  }
 
-  return <Panel title="Customer portal">
+  return <div id="customer-portal"><Panel title="Customer portal">
     {!customerInvitationsEnabled && <div className="mb-4"><InvitationReadiness audience="customer" /></div>}
     <Facts items={[[ 'Customer', name ],[ 'Saved email', customer.email ?? 'No email saved' ]]} />
     <LoadState busy={status.busy} error={status.error} retry={status.reload} />
@@ -120,10 +130,10 @@ export function CustomerPortalCard({ customer }: { customer: CustomerDetail }) {
         throw error
       }
     }} onClose={close}
-      submitDisabled={action==='send' && !customerInvitationsEnabled}
+      submitDisabled={action==='send' && (!customerInvitationsEnabled || item?.state==='submission_unknown' || item?.state==='sending')}
       submitLabel={action==='send' ? 'Send invitation' : titles[action]}
       format={form => action==='send' ? { confirmed:form.has('confirmed'),caseId:formText(form,'caseId') || undefined,
-        ...(form.has('reuseIdentity') ? {reuseIdentity:true} : {}), ...(replacePending ? {replacePending:true} : {}) } : {}}
+        ...(form.has('reuseIdentity') ? {reuseIdentity:true} : {}), ...(replacing ? {replacePending:true} : {}) } : {}}
       onDone={result => {
         setFeedback(action==='send' ? result==='sending' ? 'Invitation processing is in progress.' :
           'Invitation accepted for sending. The customer must verify their email to activate access.' : 'Portal access status updated.')
@@ -132,7 +142,8 @@ export function CustomerPortalCard({ customer }: { customer: CustomerDetail }) {
       {action==='send' ? <>
         {!customerInvitationsEnabled && <InvitationReadiness audience="customer" />}
         <Facts items={[[ 'Customer',name ],[ 'To',customer.email ],[ 'From','Platinum Housing Solutions <'+COMMUNICATION_SENDER+'>' ]]} />
-        {customer.cases.length>0 && <label className="grid gap-2">Related housing case<select name="caseId" className="admin-input">
+        {replacing && <p className="text-sm text-muted">Sending a replacement revokes the pending invitation.</p>}
+        {customer.cases.length>0 && <label className="grid gap-2">Related housing case<select name="caseId" className="admin-input" defaultValue={initialCase??''}>
           <option value="">No case selected</option>{customer.cases.map(item => <option key={item.id} value={item.id}>{item.reference}</option>)}
         </select></label>}
         {customer.cases.length>0 && <p className="text-sm text-muted">Select a case to help the customer resume it after activation. If that case has a current approved offer, the customer can continue to the offer.</p>}
@@ -150,5 +161,5 @@ export function CustomerPortalCard({ customer }: { customer: CustomerDetail }) {
       </> : <p>{action==='revoke' ? 'Any outstanding invitation will stop granting portal access.' : action==='suspend' ?
         'This linked account will lose access to customer records immediately.' : 'This will restore access for the same verified linked account.'}</p>}
     </CommandDialog>}
-  </Panel>
+  </Panel></div>
 }

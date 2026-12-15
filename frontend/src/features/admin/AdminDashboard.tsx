@@ -3,9 +3,10 @@ import { useAdminQuery } from './admin-data'
 import type { Activity } from './admin-data'
 import { ActivityList, Badge, DataTable, Facts, LoadState, PageHeading, Panel, RecordLink } from './AdminUi'
 import { dateTime, dollars } from './admin-format'
-import { automationQueueEnabled, offerInvitationsEnabled, serviceOffersEnabled } from '../../lib/supabase'
+import { automationQueueEnabled, expressHousingEnabled, offerInvitationsEnabled, serviceOffersEnabled } from '../../lib/supabase'
 import { AutomationQueue } from './AutomationQueue'
 import { useAdminAuth } from './admin-auth-context'
+import { ExpressOperations } from './ExpressHousing'
 
 type Dashboard = {
   screening: { total: number; submitted: number; inReview: number; clarification: number }
@@ -36,6 +37,8 @@ export function DashboardPage() {
   ]
   return <>
     <PageHeading title="Operations dashboard" description="Screening and case activity within your access scope." />
+    {expressHousingEnabled && ['screening.read','cases.manage','quotes.manage'].every(permission => access?.permissions.includes(permission)) &&
+      <div className="mb-4"><ExpressOperations /></div>}
     <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {cards.map(({ label, value, icon: Icon }) => <div key={label} className="rounded-photo border border-line bg-white p-4 shadow-card">
         <Icon size={20} className="mb-3 text-bronze" aria-hidden="true" /><dt className="text-xs font-semibold text-muted">{label}</dt>

@@ -635,6 +635,9 @@ isOneToOne: false
             service_offer_payment_options: { Args: { p_quote: string }; Returns: Json }
             service_invoice_details: { Args: { p_invoice: string }; Returns: Json }
             property_directory: { Args: { p_filters?: Json; p_after?: string; p_property?: string }; Returns: Json }
+            express_operations: { Args: { p_screening?: string; p_stage?: string; p_offset?: number }; Returns: Json }
+            express_screening_command: { Args: { p_screening: string; p_version: number; p_request: string; p_action: string; p_property?: string; p_services?: string[]; p_confirmed?: boolean; p_note?: string; p_token_hash?: string }; Returns: Json }
+            express_customer_summary: { Args: Record<PropertyKey, never>; Returns: Json }
             customer_activation_destination: { Args: Record<PropertyKey, never>; Returns: Json }
             service_offer_operations: { Args: Record<PropertyKey, never>; Returns: Json }
             stripe_finance_exceptions: { Args: Record<PropertyKey, never>; Returns: Json }

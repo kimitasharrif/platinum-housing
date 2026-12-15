@@ -23,6 +23,7 @@ export default defineConfig({
       VITE_SUPABASE_URL: localUrl,
       VITE_SUPABASE_PUBLISHABLE_KEY: process.env.PHS_LOCAL_TEST_PUBLISHABLE_KEY,
       VITE_SCREENING_LIVE: 'true',
+      VITE_EXPRESS_HOUSING: process.env.VITE_EXPRESS_HOUSING ?? 'false',
       VITE_CAPTCHA_SITE_KEY: 'local-browser-fixture',
       VITE_SCREENING_NOTICE_VERSION: 'local-browser-fixture',
       VITE_SCREENING_PRIVACY_URL: '/#faq',

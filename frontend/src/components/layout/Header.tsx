@@ -7,9 +7,36 @@ import type { OpenScreening } from '../../features/screening/screening.types'
 export function Header({ onScreen }: { onScreen: OpenScreening }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(window.scrollY > 12)
+  const [sessionToken, setSessionToken] = useState<string>()
+  const [customerToken, setCustomerToken] = useState<string>()
   const toggle = useRef<HTMLButtonElement>(null)
   const firstLink = useRef<HTMLAnchorElement>(null)
   const header = useRef<HTMLElement>(null)
+  const signedInCustomer = Boolean(sessionToken && customerToken === sessionToken)
+  const accountHref = signedInCustomer ? '/portal' : '/portal/login'
+  const accountLabel = signedInCustomer ? 'My Account' : 'Customer Login'
+
+  useEffect(() => {
+    let current = true
+    let stop: (() => void) | undefined
+    void import('../../lib/supabase').then(({supabase}) => {
+      if (!current || !supabase) return
+      const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, session) => setSessionToken(session?.access_token))
+      stop = () => subscription.unsubscribe()
+    }).catch(() => undefined)
+    return () => { current = false; stop?.() }
+  }, [])
+
+  useEffect(() => {
+    if (!sessionToken) return
+    let current = true
+    void import('../../lib/supabase').then(async ({supabase}) => {
+      if (!current || !supabase) return
+      const {data,error}=await supabase.rpc('account_workspace')
+      if (current) setCustomerToken(!error && data === 'customer' ? sessionToken : undefined)
+    }).catch(() => { if (current) setCustomerToken(undefined) })
+    return () => { current = false }
+  }, [sessionToken])
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12)
@@ -53,6 +80,7 @@ export function Header({ onScreen }: { onScreen: OpenScreening }) {
           {navigation.map(({ href, label }) => (
             <a key={href} href={href} className="nav-link">{label}</a>
           ))}
+          <a href={accountHref} className="nav-link whitespace-nowrap">{accountLabel}</a>
         </nav>
         <Button id="header-screening" className="hidden shrink-0 desktop:inline-flex" variant="navy" arrow onClick={(event) => onScreen(event.currentTarget)}>
           Get Pre-Screened
@@ -71,6 +99,8 @@ export function Header({ onScreen }: { onScreen: OpenScreening }) {
               className="block border-b border-line px-1 py-3.5 text-sm font-semibold hover:text-bronze"
               onClick={() => setMenuOpen(false)}>{label}</a>
           ))}
+          <a href={accountHref} className="block border-b border-line px-1 py-3.5 text-sm font-semibold hover:text-bronze"
+            onClick={() => setMenuOpen(false)}>{accountLabel}</a>
           <Button className="mt-4" variant="navy" arrow onClick={(event) => {
             setMenuOpen(false)
             onScreen(toggle.current ?? event.currentTarget)

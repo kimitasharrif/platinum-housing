@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
-import { releaseOperationsEnabled } from '../../lib/supabase'
+import { expressHousingEnabled, releaseOperationsEnabled } from '../../lib/supabase'
 import type { Json } from '../../types/database.types'
 import { moveTimes, normalizePhone, stateLabels } from '../screening/screening.validation'
 import { useAdminAuth } from './admin-auth-context'
@@ -12,6 +12,7 @@ import { ActivityList, Badge, CommandDialog, Facts, LoadState, Notes, PageHeadin
 import { dateTime, dollars, statusLabel } from './admin-format'
 
 import { CustomerPortalCard } from './CustomerPortalCard'
+import { ExpressScreeningPanel } from './ExpressHousing'
 
 const field = (form: FormData, key: string) => String(form.get(key) ?? '').trim()
 
@@ -86,6 +87,9 @@ export function ScreeningDetailPage() {
       {editable && !hasCase && <Button variant="text" onClick={() => open('Withdraw screening request', 'screening.withdraw',
         <Area label="Withdrawal reason" name="reason" maxLength={300} />, (f) => ({ reason: field(f, 'reason') }))}>Withdraw</Button>}
     </PageHeading>
+    {expressHousingEnabled && editable && canCreateCase && auth.access?.permissions.includes('quotes.manage') &&
+      auth.access.permissions.includes('matches.manage') && auth.access.permissions.includes('inventory.manage') &&
+      <div className="mb-4"><ExpressScreeningPanel screening={row} refresh={query.reload} /></div>}
     <div className="grid gap-4 lg:grid-cols-2">
       <Panel title="Original screening answers"><Facts items={[
         ['Previous evictions', row.prior_evictions ? 'Yes' : 'No'], ['Verifiable proof of income', row.verifiable_income ? 'Yes' : 'No'],

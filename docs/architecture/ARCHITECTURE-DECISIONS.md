@@ -1,5 +1,9 @@
 # Architecture decisions
 
+## Express housing approval
+
+The screening approval RPC composes existing authorized commands inside one transaction. It locks the screening, current availability evidence and linked case, records the availability decision, and publishes a catalog-priced quotation only when the existing service-offer policy permits it. The transaction uses the existing command idempotency and approval audit records. Customer and operations summaries derive their status from scoped screening, match, invitation, quotation and ledger records. The existing invitation panel remains responsible for consent and delivery, while the existing invoice and provider reconciliation paths remain responsible for payment.
+
 ## Existing sign-in identities for customer invitations
 
 The customer invitation transaction distinguishes contact verification from explicit permission to reuse an eligible identity. The database reserves the exact Auth user and customer record, and rejects staff membership and other customer associations. A private activation proof issued to a fresh mailbox session must accompany the subsequent password session. The legacy claim RPC cannot bind a reused identity. The verified claim excludes sessions created before mailbox proof from the newly linked customer data. Browser and worker permissions, invitation rate limits, and case and offer authorization remain in force.

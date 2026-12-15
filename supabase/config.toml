@@ -27,6 +27,8 @@ additional_redirect_urls = [
   "http://localhost:5173/admin/activate",
   "http://127.0.0.1:5173/admin/activate",
   "http://localhost:5173/portal/reset-password",
+  "http://localhost:5173/portal/login",
+  "http://127.0.0.1:5173/portal/login",
   "http://127.0.0.1:5173/portal/reset-password",
   "http://localhost:5173/portal/accept-invite",
   "http://127.0.0.1:5173/portal/accept-invite",

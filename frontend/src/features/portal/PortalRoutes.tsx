@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
-import { rentalApplicationsEnabled, releaseOperationsEnabled, serviceDocumentsEnabled, serviceOffersEnabled,
+import { customerOtpEnabled, expressHousingEnabled, rentalApplicationsEnabled, releaseOperationsEnabled, serviceDocumentsEnabled, serviceOffersEnabled,
   stripeLiveEnabled, stripeSandboxEnabled, supabase } from '../../lib/supabase'
 import { hashOfferToken, offerTokenPattern } from '../../lib/service-offer-link'
 import { exchangeRecovery } from '../../lib/auth-recovery'
@@ -17,6 +17,7 @@ import { InvoicePdfButton } from './InvoicePdfButton'
 import { CaseMessages } from './CaseMessages'
 import { ActivatePortal } from './ActivatePortal'
 import { ServiceDocumentButton } from './ServiceDocumentButton'
+import { ExpressCustomer } from './ExpressCustomer'
 
 type Notice = { id: string; kind: string; entity_id: string | null; created_at: string; read_at: string | null }
 type Summary = {
@@ -43,7 +44,7 @@ function Shell({ children, showAccount = false }: { children: ReactNode; showAcc
     <header className="bg-deep-navy text-white"><div className="shell flex min-h-16 flex-wrap items-center justify-between gap-3 py-3">
       <Link to="/"><img src="/brand/logo-light.svg" width="197" height="44" alt="Platinum Housing Solutions" /></Link>
       {showAccount && <nav className="flex flex-wrap items-center gap-4" aria-label="Customer portal">
-        <Link className="text-sm underline underline-offset-4" to="/portal">{rentalApplicationsEnabled ? 'Dashboard' : 'My housing cases'}</Link>
+        <Link className="text-sm underline underline-offset-4" to="/portal">{expressHousingEnabled?'My Account':rentalApplicationsEnabled ? 'Dashboard' : 'My housing cases'}</Link>
         <Button variant="text" className="text-white!" onClick={async () => {
           try {
             const response = await supabase?.auth.signOut({ scope: 'local' })
@@ -53,13 +54,14 @@ function Shell({ children, showAccount = false }: { children: ReactNode; showAcc
       </nav>}
     </div></header>
     <main id="portal-main" tabIndex={-1} className="shell py-8 sm:py-12">
-      {showAccount && rentalApplicationsEnabled && <nav aria-label="Customer workspace" className="mb-6 flex flex-wrap gap-x-4 gap-y-3 text-sm">
+      {showAccount && rentalApplicationsEnabled && <details open={!expressHousingEnabled} className="mb-5"><summary className="cursor-pointer text-sm font-semibold">Customer workspace</summary>
+        <nav aria-label="Customer workspace" className="mt-3 flex flex-wrap gap-x-4 gap-y-3 text-sm">
         {[
           ['My screening','screening'],['My housing cases','cases'],['Rental applications','applications'],['Verification requirements','verification'],
           ['Quotations','quotes'],['Invoices','invoices'],['Payments','payments'],
           ...(releaseOperationsEnabled ? [['Messages','messages']] : []),['Notifications','notifications'],['My profile','profile'],
         ].map(([label,path]) => <Link key={path} className="text-navy underline underline-offset-4" to={'/portal/' + path}>{label}</Link>)}
-      </nav>}
+      </nav></details>}
       {signOutError && <p role="alert" className="mb-4 text-error">Unable to sign out. Try again.</p>}
       {children}
     </main>
@@ -71,14 +73,45 @@ function Login({ invite }: { invite: string | null }) {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [recovery, setRecovery] = useState(false)
+  const [passwordMode, setPasswordMode] = useState(Boolean(invite))
+  const [destination, setDestination] = useState('')
+  const [retryAt, setRetryAt] = useState(0)
+  const [now, setNow] = useState(Date.now)
+  const otp = customerOtpEnabled && !passwordMode && !recovery
+  const remaining = Math.max(0, Math.ceil((retryAt - now) / 1000))
+  const submitting = useRef(false)
+  useEffect(() => {
+    if (!remaining) return
+    const timer = window.setTimeout(() => setNow(Date.now()), 1000)
+    return () => window.clearTimeout(timer)
+  }, [remaining, now])
+
+  async function sendCode(email: string) {
+    if (!supabase || submitting.current || Date.now() < retryAt) return
+    submitting.current = true; setBusy(true); setError('')
+    setDestination(email)
+    const setCooldown = (seconds: number) => { setNow(Date.now()); setRetryAt(Date.now() + seconds * 1000) }
+    setCooldown(60)
+    setMessage('If this address can sign in, you’ll receive a verification code.')
+    try {
+      const { error } = await supabase.auth.signInWithOtp({email,options:{shouldCreateUser:false,emailRedirectTo:location.origin + '/portal/login'}})
+      if (error?.status === 429) setCooldown(90)
+    } catch { /* Keep the response neutral for every address. */ }
+    finally { submitting.current = false; setBusy(false) }
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy || !supabase) return
-    setBusy(true); setMessage(''); setError('')
     const form = new FormData(event.currentTarget)
     const email = formText(form, 'email')
+    if (otp && !destination) { await sendCode(email); return }
+    if (submitting.current) return
+    submitting.current = true; setBusy(true); setMessage(''); setError('')
     try {
-      if (recovery) {
+      if (otp) {
+        const { error } = await supabase.auth.verifyOtp({ email: destination, token: formText(form, 'code'), type:'email' })
+        if (error) setError(error.status===429 ? 'Too many attempts. Wait before trying again.' : 'This code could not be verified. Check it or request a new one.')
+      } else if (recovery) {
         await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/portal/reset-password' }).catch(() => undefined)
         setMessage('If password recovery is available for this address, you will receive an email.')
       } else {
@@ -86,19 +119,25 @@ function Login({ invite }: { invite: string | null }) {
         if (error) setError('Unable to sign in. Check your email and password or request a reset.')
       }
     } catch { setError('Unable to complete the request. Try again.') }
-    finally { setBusy(false) }
+    finally { submitting.current = false; setBusy(false) }
   }
   return <Shell><div className="mx-auto max-w-md">
     <PageHeading title={recovery ? 'Reset your password' : invite ? 'Sign in to accept your invitation' : 'Customer portal sign-in'} />
     <Panel>
       {!supabase && <p role="status">The customer portal is unavailable.</p>}
       {supabase && <form className="grid gap-4" onSubmit={submit}>
-        <Field label="Email address"><input name="email" type="email" autoComplete="email" className="admin-input" required /></Field>
-        {!recovery && <Field label="Password"><input name="password" type="password" autoComplete="current-password" className="admin-input" required /></Field>}
+        {otp && destination ? <Field label="Verification code"><input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} className="admin-input" required /></Field> :
+          <Field label="Email address"><input name="email" type="email" autoComplete="email" className="admin-input" defaultValue={destination} required /></Field>}
+        {!recovery && !otp && <Field label="Password"><input name="password" type="password" autoComplete="current-password" className="admin-input" required /></Field>}
         {error && <p className="text-sm text-error" role="alert">{error}</p>}
         {message && <p className="text-sm" role="status">{message}</p>}
-        <Button variant="navy" type="submit" disabled={busy}>{busy ? 'Please wait…' : recovery ? 'Send reset email' : 'Sign in'}</Button>
-        <Button variant="text" onClick={() => { setRecovery(!recovery); setError(''); setMessage('') }}>{recovery ? 'Return to sign-in' : 'Forgot password?'}</Button>
+        <Button variant="navy" type="submit" disabled={busy || (otp && !destination && remaining>0)}>{busy ? 'Please wait…' : recovery ? 'Send reset email' : otp && !destination ? (remaining ? `Send a code in ${remaining}s` : 'Send verification code') : 'Sign in'}</Button>
+        {otp && destination && <div className="flex flex-wrap gap-2">
+          <Button variant="text" disabled={busy || remaining>0} onClick={() => void sendCode(destination)}>{remaining ? `Resend code in ${remaining}s` : 'Resend code'}</Button>
+          <Button variant="text" disabled={busy} onClick={() => { setDestination(''); setError(''); setMessage('') }}>Use another email</Button>
+        </div>}
+        {customerOtpEnabled && !recovery && !invite && <Button variant="text" disabled={busy} onClick={() => { setPasswordMode(!passwordMode); setError(''); setMessage('') }}>{otp ? 'Sign in with a password' : 'Sign in with a verification code'}</Button>}
+        {!otp && <Button variant="text" disabled={busy} onClick={() => { setRecovery(!recovery); setError(''); setMessage('') }}>{recovery ? 'Return to sign-in' : 'Forgot password?'}</Button>}
       </form>}
     </Panel>
   </div></Shell>
@@ -445,7 +484,8 @@ function PortalAccess() {
     </Panel></Shell>
   }
   return <Shell key={session.user.id} showAccount><Routes>
-    <Route index element={<SummaryPage />} />
+    <Route index element={expressHousingEnabled ? <ExpressCustomer /> : <SummaryPage />} />
+    {expressHousingEnabled && <Route path="activity" element={<SummaryPage />} />}
     <Route path="login" element={<Navigate to={invite && uuidPattern.test(invite) ? '/portal/accept-invite?invite=' + invite : '/portal'} replace />} />
     <Route path="accept-invite" element={<Invitation id={invite} />} />
     <Route path="cases/:id" element={<CasePage />} />
