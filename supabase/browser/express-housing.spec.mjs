@@ -10,7 +10,8 @@ const invoice='ea000000-0000-4000-8000-000000000017'
 const portalOrigin='http://127.0.0.1:54321/**'
 const row={screening_id:screening,reference:'PHS-SCR-FIXTURE',screening_status:'submitted',case_id:null,
   quote_id:null,invoice_id:null,availability:'pending_review',stage:'pending_review',invitation:'not_invited',
-  expires_at:null,total_cents:null,verified_cents:0,checkout_state:null,payment_open:false}
+  expires_at:null,total_cents:null,verified_cents:0,checkout_state:null,payment_open:false,
+  housing_type:'studio',bedrooms:1,budget_cents:150000,base_code:'STUDIO_1BR',services:[]}
 
 async function fixtureSession(page) {
   await page.addInitScript(() => localStorage.setItem('sb-127-auth-token',JSON.stringify({
@@ -31,9 +32,9 @@ test('Express approval sends only catalog IDs and opens a case-selected invitati
     if(path.endsWith('/get_screening')) return route.fulfill({json:{id:screening,reference:'PHS-SCR-FIXTURE',status:'submitted',
       submitted_at:new Date().toISOString(),version:1,budget_cents:150000,customer:{id:customer,first_name:'Sample',last_name:'Customer',
         email:'customer@example.test',preference:'email'},reviews:[],activity:[]}})
-    if(path.endsWith('/express_operations')) return route.fulfill({json:{row,approvalReady:true,services:[{id:base,label:'Studio service',kind:'base',cents:22500}]}})
+    if(path.endsWith('/express_price_review')) return route.fulfill({json:{row,approvalReady:true,services:[{id:base,label:'Studio service',code:'STUDIO_1BR',kind:'base',cents:22500}]}})
     if(path.endsWith('/property_directory')) return route.fulfill({json:{items:[{id:property,label:'Verified rental fixture',city:'Example City',region:'DC',rent_cents:100000,eligible:true}]}})
-    if(path.endsWith('/express_screening_command')) {
+    if(path.endsWith('/express_price_command')) {
       approvals.push(route.request().postDataJSON())
       return route.fulfill({json:{caseId:housing,quoteId:quote,availability:'available'}})
     }
@@ -48,11 +49,15 @@ test('Express approval sends only catalog IDs and opens a case-selected invitati
   await dialog.getByLabel('Verified housing opportunity').selectOption(property)
   await dialog.getByLabel('How did you confirm availability?').fill('Verified through established contact')
   await dialog.getByRole('checkbox',{name:/confirmed current availability/}).check()
-  await dialog.getByLabel('Base service').selectOption(base)
+  await expect(dialog.getByText('Studio service',{exact:true})).toBeVisible()
+  await dialog.getByLabel('Discount',{exact:true}).selectOption('fixed')
+  await dialog.getByLabel('Discount amount in USD').fill('25.50')
+  await dialog.getByLabel('Discount reason').fill('Fixture discount')
   await dialog.getByRole('button',{name:'Approve & Invite Customer'}).click()
   await expect(page).toHaveURL(new RegExp(`inviteCase=${housing}`))
   await expect(dialog.getByLabel('Related housing case')).toHaveValue(housing)
-  expect(approvals[0]).toMatchObject({p_screening:screening,p_property:property,p_services:[base],p_confirmed:true})
+  expect(approvals[0]).toMatchObject({p_screening:screening,p_property:property,p_services:[base],p_confirmed:true,
+    p_discount_kind:'fixed',p_discount_value:2550,p_discount_reason:'Fixture discount'})
   expect(approvals[0]).not.toHaveProperty('amount')
 })
 
@@ -93,6 +98,7 @@ test('My Account shows the authorized service balance and keeps the invoice paym
     const path=new URL(route.request().url()).pathname
     if(path.endsWith('/account_workspace')) return route.fulfill({json:'customer'})
     if(path.endsWith('/express_customer_summary')) return route.fulfill({json:{...row,case_id:housing,quote_id:quote,invoice_id:invoice,
+      availability:'available',payment_status:'partially_paid',original_cents:25000,discount_cents:2500,
       total_cents:22500,verified_cents:5000,payment_open:true,stage:'partially_paid',checkout_state:'expired',
       services:[{label:'Studio service',kind:'base',cents:22500}],receipts:[]}})
     return route.fulfill({status:403,json:{}})
@@ -102,9 +108,10 @@ test('My Account shows the authorized service balance and keeps the invoice paym
   if (await menu.isVisible()) await menu.click()
   await page.getByRole('link',{name:'My Account'}).click()
   await expect(page.getByRole('heading',{name:'My housing assistance'})).toBeVisible()
-  await expect(page.getByText('Partially paid',{exact:true}).first()).toBeVisible()
+  await expect(page.getByText('Partially Paid',{exact:true}).first()).toBeVisible()
+  await expect(page.getByText('$25.00',{exact:true})).toBeVisible()
   await expect(page.getByText('$175.00',{exact:true})).toBeVisible()
-  await expect(page.getByRole('link',{name:'Proceed to Payment'})).toHaveAttribute('href',`/portal/invoices/${invoice}`)
+  await expect(page.getByRole('link',{name:'Pay Now'})).toHaveAttribute('href',`/portal/invoices/${invoice}`)
   await expect(page.getByText(/previous checkout expired/)).toBeVisible()
 })
 
@@ -122,4 +129,26 @@ test('accepted customer activation resumes the Express offer directly', async ({
   await page.getByRole('button',{name:'Verify invitation'}).click()
   await page.getByRole('button',{name:'Open the portal'}).click()
   await expect(page).toHaveURL(new RegExp(`/portal/quotes/${quote}$`))
+})
+
+test('customer records separate the rental budget from the discounted service fee', async ({page}) => {
+  test.skip(process.env.VITE_EXPRESS_HOUSING!=='true','Express UI is disabled in this test build')
+  await fixtureSession(page)
+  await page.route(portalOrigin,route=>{
+    const path=new URL(route.request().url()).pathname
+    if(path.endsWith('/admin_access')) return route.fulfill({json:{staff:true,aal:'aal2',permissions:['customers.manage']}})
+    if(path.endsWith('/list_express_customers')) return route.fulfill({json:{nextCursor:null,items:[{
+      id:customer,first_name:'Sample',last_name:'Customer',express:{...row,quote_id:quote,stage:'approved',
+        availability:'available',approved_housing_type:'Studio service',total_cents:20000,original_cents:22500,discount_cents:2500},
+    }]}})
+    return route.fulfill({status:403,json:{}})
+  })
+  await page.goto('/admin/customers')
+  await expect(page.getByRole('link',{name:'Sample Customer'})).toBeVisible()
+  await expect(page.getByText('$200.00',{exact:true}).first()).toBeVisible()
+  await expect(page.getByText('Monthly rental budget',{exact:true})).toBeHidden()
+  await page.getByText('More',{exact:true}).click()
+  await expect(page.getByText('$1,500.00',{exact:true})).toBeVisible()
+  await expect(page.getByText('$225.00',{exact:true})).toBeVisible()
+  await expect(page.getByText('$25.00',{exact:true})).toBeVisible()
 })

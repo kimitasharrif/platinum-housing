@@ -9,3 +9,31 @@ export type ExpressProgress = {
   invoice_id: string | null; availability: string; stage: string; invitation: string; payment_open: boolean
   expires_at: string | null; total_cents: number | null; verified_cents: number; checkout_state: string | null
 }
+
+export const housingTypeLabels: Record<string,string> = {
+  studio:'Studio / one-bedroom', larger:'Two-bedroom or larger', house:'Single-family home', other:'Other',
+}
+
+export const paymentStates: Record<string,string> = {
+  pending:'Pending', unpaid:'Unpaid', partially_paid:'Partially Paid', paid:'Paid', cancelled:'Cancelled', expired:'Expired',
+}
+
+export function reviewPaymentLabel(stage?: string) {
+  if (stage==='approved' || stage==='awaiting_payment') return paymentStates.unpaid
+  return paymentStates[stage??'pending']??paymentStates.pending
+}
+
+export type ExpressPrice = {
+  original_cents?: number; discount_cents?: number; approved_housing_type?: string; payment_status?: string
+}
+
+export type ExpressCustomerReview = ExpressProgress & ExpressPrice & {
+  customer_id: string; screening_version: number; housing_type: string | null; bedrooms: number; budget_cents: number
+  city_or_area: string; region: string | null; move_timeframe: string; desired_move_on: string | null
+  prior_evictions: boolean; verifiable_income: boolean; funds_status: string; notes: string | null; base_code: string | null
+  quote_version: number | null; quote_status: string | null; property_id: string | null
+  availability_confirmed_at: string | null; availability_checked_by: string | null
+  discount_kind: 'none' | 'fixed' | 'percent' | null; discount_value: number | null; discount_reason: string | null
+  discount_entered_by: string | null; discount_published_at: string | null
+  services: {id: string; label: string; kind: 'base' | 'addon'; cents: number}[]
+}

@@ -20,4 +20,6 @@
 | 16 | Landlord | Makes the rental decision. Staff record the source and update the case. |
 | 17 | Admin | Completes or closes the case and starts the applicable retention process. |
 
+In Express, staff review availability and the screening-based catalog service together. A confirmed property and approved offer policy let staff publish the offer and continue to the case-linked invitation. The customer reviews the current offer and accepts its terms before payment. An issued price revision replaces the previous offer and requires acceptance of the revised terms. The screening's monthly rental budget is recorded separately from the assistance fee.
+
 A customer can withdraw, an opportunity can become unavailable, and a payment can require reconciliation. See [pre-screening](PRE-SCREENING.md), [case management](CASE-MANAGEMENT.md), [payments](QUOTATIONS-AND-PAYMENTS.md), and [rental applications](RENTAL-APPLICATIONS.md).

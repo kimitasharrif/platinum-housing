@@ -13,6 +13,7 @@ import { dateTime, dollars, statusLabel } from './admin-format'
 
 import { CustomerPortalCard } from './CustomerPortalCard'
 import { ExpressScreeningPanel } from './ExpressHousing'
+import { ExpressCustomerRecord } from './ExpressCustomerRecord'
 
 const field = (form: FormData, key: string) => String(form.get(key) ?? '').trim()
 
@@ -158,6 +159,7 @@ export function CustomerDetailPage() {
         ['Email', row.email], ['Phone', row.phone], ['Contact preference', row.preference], ['Last updated', dateTime(row.updated_at)],
       ]} /></Panel>
       {auth.access?.permissions.includes('customers.invite') && <CustomerPortalCard key={id} customer={row} />}
+      {expressHousingEnabled && auth.access?.permissions.includes('quotes.manage') && <ExpressCustomerRecord key={'express:'+id} customer={id} />}
       <Panel title="Private notes"><Notes notes={row.notes} /></Panel>
       <Panel title="Screening history">
         {row.screenings.length ? <ul className="divide-y divide-line text-sm">{row.screenings.map((screening) => <li className="flex flex-wrap justify-between gap-2 py-3" key={screening.id}>

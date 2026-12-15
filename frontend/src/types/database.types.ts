@@ -636,6 +636,10 @@ isOneToOne: false
             service_invoice_details: { Args: { p_invoice: string }; Returns: Json }
             property_directory: { Args: { p_filters?: Json; p_after?: string; p_property?: string }; Returns: Json }
             express_operations: { Args: { p_screening?: string; p_stage?: string; p_offset?: number }; Returns: Json }
+            express_price_review: { Args: { p_screening: string }; Returns: Json }
+            express_price_command: { Args: { p_screening: string; p_version: number; p_request: string; p_action: string; p_property?: string; p_services?: string[]; p_confirmed?: boolean; p_note?: string; p_token_hash?: string; p_service_confirmed?: boolean; p_discount_kind?: string; p_discount_value?: number; p_discount_reason?: string; p_revision?: string; p_revision_version?: number }; Returns: Json }
+            express_customer_management: { Args: { p_customer: string }; Returns: Json }
+            list_express_customers: { Args: { p_query?: string; p_status?: string; p_cursor?: string; p_limit?: number }; Returns: Json }
             express_screening_command: { Args: { p_screening: string; p_version: number; p_request: string; p_action: string; p_property?: string; p_services?: string[]; p_confirmed?: boolean; p_note?: string; p_token_hash?: string }; Returns: Json }
             express_customer_summary: { Args: Record<PropertyKey, never>; Returns: Json }
             customer_activation_destination: { Args: Record<PropertyKey, never>; Returns: Json }

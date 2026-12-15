@@ -1,13 +1,13 @@
 import { Link } from 'react-router-dom'
-import { expressStages } from '../../lib/express-housing'
-import type { ExpressProgress } from '../../lib/express-housing'
+import { expressStages, paymentStates } from '../../lib/express-housing'
+import type { ExpressPrice, ExpressProgress } from '../../lib/express-housing'
 import { serviceDocumentsEnabled } from '../../lib/supabase'
 import { useAdminQuery } from '../admin/admin-data'
 import { dateTime, dollars, statusLabel } from '../admin/admin-format'
 import { Facts, LoadState, PageHeading, Panel, RecordLink } from '../admin/AdminUi'
 import { ServiceDocumentButton } from './ServiceDocumentButton'
 
-type CustomerSummary = Omit<ExpressProgress,'invitation'> & {
+type CustomerSummary = Omit<ExpressProgress,'invitation'> & ExpressPrice & {
   services: {label:string; kind:string; cents:number}[]
   receipts: {id:string; cents:number; received:string}[]
 }
@@ -15,7 +15,10 @@ type CustomerSummary = Omit<ExpressProgress,'invitation'> & {
 export function ExpressCustomer() {
   const query = useAdminQuery<CustomerSummary|null,'express_customer_summary'>('express_customer_summary',{})
   const item = query.data
-  const payment = item?.payment_open && (item.invoice_id ? `/portal/invoices/${item.invoice_id}` : item.quote_id ? `/portal/quotes/${item.quote_id}` : null)
+  const balance = item?.total_cents==null ? null : Math.max(0,item.total_cents-item.verified_cents)
+  const payment = item?.payment_open && item.availability==='available' && balance!==null && balance>0 &&
+    (item.invoice_id ? `/portal/invoices/${item.invoice_id}` : item.quote_id ? `/portal/quotes/${item.quote_id}` : null)
+  const paymentState = item?.payment_status ?? (item && ['approved','awaiting_payment'].includes(item.stage) ? 'unpaid' : item?.stage ?? 'pending')
   return <><PageHeading title="My housing assistance" />
     <LoadState busy={query.busy} error={query.permissionDenied ? 'Contact the housing team to check your invitation and portal access.' : query.error} retry={query.reload} />
     {item===null && <Panel><p>No screening requests are available for your account.</p></Panel>}
@@ -24,19 +27,21 @@ export function ExpressCustomer() {
         <Facts items={[
           ['Screening', item.reference],['Screening status',item.screening_status==='submitted'?'Pending review':statusLabel(item.screening_status)],
           ['Housing availability',expressStages[item.availability]],['Service status',expressStages[item.stage]],
+          ['Payment status',paymentStates[paymentState]??paymentStates.pending],
         ]} />
         <p className="mt-3 text-sm text-muted">Availability can change. The landlord makes the final rental decision.</p>
       </Panel>
       {item.quote_id && <Panel title="Approved service and payment">
         <Facts items={[
-          ...item.services.map(service => [service.kind==='base'?'Approved service':'Additional service',`${service.label} · ${dollars(service.cents)}`] as [string,string]),
-          ['Total service fee',item.total_cents===null?null:dollars(item.total_cents)],['Amount paid',dollars(item.verified_cents)],
-          ['Outstanding balance',item.invoice_id && item.total_cents!==null?dollars(Math.max(0,item.total_cents-item.verified_cents)):null],
-          ['Payment status',item.invoice_id?expressStages[item.stage]:'Offer awaiting acceptance'],
+          ['Approved housing type',item.approved_housing_type??item.services.find(service=>service.kind==='base')?.label],
+          ...item.services.filter(service=>service.kind==='addon').map(service => ['Additional service',`${service.label} · ${dollars(service.cents)}`] as [string,string]),
+          ['Original service fee',item.original_cents==null?(item.total_cents==null?null:dollars(item.total_cents)):dollars(item.original_cents)],
+          ['Discount',dollars(item.discount_cents??0)],['Total payable',item.total_cents===null?null:dollars(item.total_cents)],
+          ['Amount paid',dollars(item.verified_cents)],['Outstanding balance',balance===null?null:dollars(balance)],
           ['Offer expiration',item.expires_at?dateTime(item.expires_at):null],
         ]} />
         {item.checkout_state==='expired' && item.payment_open && <p className="mt-3 text-sm">The previous checkout expired. Your offer and payment balance are unchanged.</p>}
-        {payment && <Link className="mt-4 inline-flex min-h-11 items-center rounded-panel bg-navy px-4 py-2 font-semibold text-white" to={payment}>Proceed to Payment</Link>}
+        {payment && <Link className="mt-4 inline-flex min-h-11 items-center rounded-panel bg-navy px-4 py-2 font-semibold text-white" to={payment}>Pay Now</Link>}
         {!payment && item.invoice_id && <div className="mt-3"><RecordLink to={'/portal/invoices/'+item.invoice_id}>View invoice</RecordLink></div>}
         {payment && !item.invoice_id && <p className="mt-2 text-sm text-muted">Review and accept the service terms before paying.</p>}
         <p className="mt-3 text-sm text-muted">Service fees are separate from rent and property deposits.</p>

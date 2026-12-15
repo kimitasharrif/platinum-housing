@@ -144,3 +144,13 @@ Production served the new customer navigation and Express admin and portal asset
 Readiness readback found zero currently verified properties, no billing policy with approved payment instructions, and the service-offer policy disabled. The final eight Chromium scenarios include the direct activation-to-offer handoff with the earlier offers UI switch off, customer navigation after sign-in, and the authorized payment view. Branded HTML and text OTP templates remain prepared for separate delivery acceptance.
 
 The final isolated PostgreSQL replay passed 419 assertions. Express payment status stayed unpaid while evidence was pending, changed to partially paid only after independent verification, and changed to paid only after verified full settlement. The final frontend passed TypeScript, lint, all eight frontend unit tests and the production build.
+
+### Express Housing pricing
+
+PHS-FIN-001 and PHS-PAY-002. Migration `20261216090200_express_service_pricing.sql` maps Studio or One-Bedroom to `STUDIO_1BR`, Two-Bedroom or Larger to `TWO_PLUS_BR`, and Single-Family Home to `SINGLE_FAMILY`. Prices come from the active catalog. Staff resolve unclear answers without changing screening history, and the rental budget is shown separately. Scoped reviewers can apply a fixed or percentage discount with a reason, verify availability, and issue or revise a payable offer. The quote, invoice and payment paths use the same net price. The customer list and detail show the source and final amounts, and the portal opens the appropriate terms or invoice view from Pay Now.
+
+The production dry run identified only the pricing migration in the approved release scope. The separate automation migration was excluded. Live payment, invitation delivery and OTP still require their existing acceptance checks. Verified weighted progress remains 58/100.
+
+The protected 25-migration checkpoint restored in an isolated PostgreSQL instance. The migration rehearsal preserved record totals, provider gates and existing supervisor MFA. An overlapping two-session revision test committed one replacement, rejected the stale request and left one current quote.
+
+The final isolated run passed 451 PostgreSQL assertions. The discounted quote matched the invoice lines, deposit calculation and Checkout reservation. Evidence for the former price could not settle the invoice, and the receipt reflected the verified discounted amount in the isolated fixture. All 36 Edge tests, eight frontend tests and ten desktop and mobile browser scenarios passed, along with TypeScript, lint and the production build.

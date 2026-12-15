@@ -1,5 +1,11 @@
 # Changelog
 
+## Express Housing pricing
+
+- Preselects the active catalog service from the original screening and asks staff to resolve ambiguous answers.
+- Adds fixed and percentage discounts with an audit trail and versioned offer revisions before customer acceptance.
+- Adds a compact customer pricing summary and an availability-aware Pay Now action backed by the existing quote, invoice and ledger.
+
 ## Express Housing Workflow
 
 - Added consolidated screening approval and scoped operations filters with existing case, match, quotation, and audit operations.

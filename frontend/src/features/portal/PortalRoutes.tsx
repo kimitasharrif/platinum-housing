@@ -390,7 +390,7 @@ function InvoicePage() {
   const [params] = useSearchParams()
   const query = useAdminQuery<Invoice, 'portal_read'>('portal_read', { p_view: 'invoice', p_id: id })
   const item = query.data
-  const service = useAdminQuery<{ depositRemaining: number; checkoutState: string; booking: { state: string; reference: string } | null },'service_invoice_details'>(
+  const service = useAdminQuery<{ depositRemaining: number; checkoutState: string; paymentOpen?: boolean; booking: { state: string; reference: string } | null },'service_invoice_details'>(
     'service_invoice_details', { p_invoice: id ?? '' }, (serviceOffersEnabled || expressHousingEnabled) && Boolean(item),
   )
   const returnStatus = params.get('checkout')
@@ -401,7 +401,7 @@ function InvoicePage() {
   const [starting, setStarting] = useState(false)
   const startLock = useRef(false)
   async function pay(kind: 'deposit' | 'balance') {
-    if (!supabase || !id || !checkoutFunction || startLock.current) return
+    if (!supabase || !id || !checkoutFunction || service.data?.paymentOpen===false || startLock.current) return
     startLock.current = true
     setStarting(true); setCheckoutError('')
     try {
@@ -431,7 +431,7 @@ function InvoicePage() {
             ? 'The latest checkout payment is verified.' : 'We are checking the status of your payment.'}</p>}
           {returnStatus === 'cancelled' && <p role="status">You left checkout. Check the payment status before trying again.</p>}
           {service.data.checkoutState === 'exception' && <p role="status">A payment needs review by the housing team.</p>}
-          {item.status !== 'paid' && !['pending','exception'].includes(service.data.checkoutState) && <div className="flex flex-wrap gap-2">
+          {item.status !== 'paid' && service.data.paymentOpen!==false && !['pending','exception'].includes(service.data.checkoutState) && <div className="flex flex-wrap gap-2">
             {service.data.depositRemaining >= 50 && <Button variant="outline" disabled={starting}
               onClick={() => void pay('deposit')}>Pay deposit {dollars(service.data.depositRemaining)}</Button>}
             <Button variant="navy" disabled={starting}

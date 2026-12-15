@@ -7,6 +7,10 @@ import { useAdminQuery } from './admin-data'
 import type { CaseRow, CustomerRow, Page, ScreeningRow, StaffMember } from './admin-data'
 import { Badge, DataTable, LoadState, PageHeading, PageSteps, RecordLink } from './AdminUi'
 import { dateTime, dollars, statusLabel } from './admin-format'
+import { expressHousingEnabled } from '../../lib/supabase'
+import { expressStages, housingTypeLabels, reviewPaymentLabel } from '../../lib/express-housing'
+import type { ExpressCustomerReview } from '../../lib/express-housing'
+import { ExpressCustomerMore } from './ExpressCustomerRecord'
 
 function useListFilters() {
   const [search, setSearch] = useState('')
@@ -95,7 +99,8 @@ export function ScreeningListPage() {
 
 export function CustomerListPage() {
   const filters = useListFilters()
-  const query = useAdminQuery<Page<CustomerRow>, 'list_customers'>('list_customers', {
+  const query = useAdminQuery<Page<CustomerRow & { express?: ExpressCustomerReview | null }>, 'list_customers' | 'list_express_customers'>(
+    expressHousingEnabled?'list_express_customers':'list_customers', {
     p_query: filters.search || undefined, p_status: filters.status || undefined, p_cursor: filters.cursor,
   })
   return <>
@@ -104,13 +109,28 @@ export function CustomerListPage() {
       <FilterBar filters={filters} statuses={['provisional', 'active', 'inactive']} placeholder="Customer name, email, or phone" />
       <LoadState busy={query.busy} error={query.error} retry={query.reload} />
       {query.data && <>
-        <DataTable items={query.data.items} identify={(row) => row.id} empty="No customers match this view." columns={[
+        {expressHousingEnabled ? <ul className="divide-y divide-line">
+          {query.data.items.map(customer => {
+            const review = customer.express
+            return <li key={customer.id} className="p-4">
+              <dl className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-5">
+                <div className="col-span-2 min-w-0 lg:col-span-1"><dt className="sr-only">Customer</dt><dd><RecordLink to={'/admin/customers/'+customer.id}>{customer.first_name} {customer.last_name}</RecordLink></dd></div>
+                <div><dt className="font-semibold">Housing type</dt><dd>{review?.approved_housing_type??housingTypeLabels[review?.housing_type??'']??'Unspecified'}</dd></div>
+                <div><dt className="font-semibold">Final service fee</dt><dd>{review?.total_cents==null?'—':dollars(review.total_cents)}</dd></div>
+                <div><dt className="font-semibold">Availability</dt><dd>{review ? expressStages[review.availability] : 'Pending'}</dd></div>
+                <div><dt className="font-semibold">Payment</dt><dd>{reviewPaymentLabel(review?.stage)}</dd></div>
+              </dl>
+              {review && <ExpressCustomerMore review={review}/>}
+            </li>
+          })}
+          {query.data.items.length===0 && <li className="p-4 text-sm">No customers match this view.</li>}
+        </ul> : <DataTable items={query.data.items} identify={(row) => row.id} empty="No customers match this view." columns={[
           { label: 'Customer', cell: (row) => <RecordLink to={'/admin/customers/' + row.id}>{row.first_name} {row.last_name}</RecordLink> },
           { label: 'Contact', cell: (row) => <span className="break-all">{row.email ?? row.phone ?? '—'}</span> },
           { label: 'Preference', cell: (row) => row.preference },
           { label: 'Status', cell: (row) => <Badge status={row.status} /> },
           { label: 'Updated', cell: (row) => dateTime(row.updated_at) },
-        ]} /><Pagination filters={filters} cursor={query.data.nextCursor} />
+        ]} />}<Pagination filters={filters} cursor={query.data.nextCursor} />
       </>}
     </section>
   </>
