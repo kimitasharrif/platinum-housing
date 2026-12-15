@@ -68,6 +68,7 @@ export type ServiceDocumentExport = {
   kind: 'receipt' | 'booking'; reference: string; customerReference: string; caseReference: string; invoiceReference: string
   bookingReference: string | null; bookingState: string | null; bookedAt: string | null; receivedAt: string | null
   amountCents: number | null; method: string | null; providerReference: string | null
+  adjustmentCents?: number
   serviceFeeCents: number; remainingCents: number; invoiceStatus: string
 }
 
@@ -90,7 +91,8 @@ export function createServiceDocument(record: ServiceDocumentExport) {
     subtitle: record.invoiceReference + ' | Currency USD',
     rows,
     totals: [
-      ...(receipt && record.amountCents !== null ? [{ label: 'Verified payment', value: dollars(record.amountCents) }] : []),
+      ...(receipt && record.amountCents !== null ? [{ label: 'Original verified payment', value: dollars(record.amountCents) }] : []),
+      ...(receipt && record.adjustmentCents ? [{ label: 'Current refund or dispute deduction', value: dollars(record.adjustmentCents) }] : []),
       { label: 'Total service fee', value: dollars(record.serviceFeeCents) },
       { label: 'Current remaining balance', value: dollars(record.remainingCents) },
     ],

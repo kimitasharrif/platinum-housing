@@ -635,6 +635,8 @@ isOneToOne: false
             service_offer_payment_options: { Args: { p_quote: string }; Returns: Json }
             service_invoice_details: { Args: { p_invoice: string }; Returns: Json }
             service_offer_operations: { Args: Record<PropertyKey, never>; Returns: Json }
+            stripe_finance_exceptions: { Args: Record<PropertyKey, never>; Returns: Json }
+            stripe_review_exception: { Args: { p_event: string; p_decision: string; p_request: string }; Returns: boolean }
             current_customer_service_offer: { Args: Record<PropertyKey, never>; Returns: string }
             service_document: { Args: { p_invoice: string; p_payment?: string }; Returns: Json }
             "accept_quote":

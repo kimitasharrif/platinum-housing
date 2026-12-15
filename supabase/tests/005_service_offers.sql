@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(44);
+select plan(64);
 insert into auth.users(id,email,email_confirmed_at) values
  ('a5000000-0000-4000-8000-000000000001','application-staff@example.test',now()),
  ('a5000000-0000-4000-8000-000000000002','application-finance@example.test',now()),
@@ -142,5 +142,37 @@ select ok(public.offer_invitation_current(current_setting('phs.offer.invite')::u
 select is(public.claim_offer_invitation(),null::jsonb,'active invitation lease prevents a duplicate dispatch');
 update app.customers set email='offer-changed@example.test' where id='a5000000-0000-4000-8000-000000000055';
 select ok(not public.offer_invitation_current(current_setting('phs.offer.invite')::uuid),'changing email invalidates the dispatch');
+
+create function pg_temp.adjust(event_id text,object_id text,state text,amount bigint,offset_seconds int) returns text
+language sql as $$
+  select public.stripe_record_adjustment(event_id,'acct_SandboxFixture','pi_SandboxFixture',object_id,state,amount,
+    now()+make_interval(secs=>offset_seconds))
+$$;
+select is(pg_temp.adjust('evt_RefundPending','re_PartialFixture','pending',1000,0),'handled','pending refund is recorded');
+select is((select verified_cents from app.invoices where id=current_setting('phs.offer.invoice')::uuid),6000::bigint,'pending refund does not change settlement');
+select is(pg_temp.adjust('evt_RefundFailed','re_FailedFixture','failed',500,1),'handled','failed refund is recorded without deducting funds');
+select is(pg_temp.adjust('evt_RefundPartial','re_PartialFixture','succeeded',1000,2),'handled','partial refund settles against the existing payment');
+select is(pg_temp.adjust('evt_RefundPartial','re_PartialFixture','succeeded',1000,2),'duplicate','provider event replay is idempotent');
+select is(pg_temp.adjust('evt_RefundLate','re_PartialFixture','pending',1000,1),'handled','late older observation remains in audit history');
+select is((select verified_cents from app.invoices where id=current_setting('phs.offer.invoice')::uuid),5000::bigint,'older pending event cannot undo the successful refund');
+select is((select state from ops.service_bookings where invoice_id=current_setting('phs.offer.invoice')::uuid),'payment_reopened','refund below threshold reopens booking');
+select is(pg_temp.adjust('evt_DisputeOpen','dp_DisputeFixture','needs_response',3000,3),'handled','dispute hold is recorded');
+select is((select verified_cents from app.invoices where id=current_setting('phs.offer.invoice')::uuid),2000::bigint,'open dispute affects spendable settlement');
+select is(pg_temp.adjust('evt_DisputeWon','dp_DisputeFixture','won',3000,4),'handled','won dispute removes the hold');
+select is((select verified_cents from app.invoices where id=current_setting('phs.offer.invoice')::uuid),5000::bigint,'winning the dispute restores only held funds');
+select is(pg_temp.adjust('evt_DisputeLost','du_DisputeLostFixture','lost',2000,5),'handled','lost dispute remains an effective deduction');
+select is((select verified_cents from app.invoices where id=current_setting('phs.offer.invoice')::uuid),3000::bigint,'lost dispute reduces net settlement');
+select is(pg_temp.adjust('evt_RefundFull','re_BalanceFixture','succeeded',5000,5),'handled','remaining refund settles in full');
+select is((select status from app.invoices where id=current_setting('phs.offer.invoice')::uuid),'unpaid','full refund reopens invoice without erasing original payment');
+set local role authenticated;
+set local request.jwt.claims='{"sub":"a5000000-0000-4000-8000-000000000003","aal":"aal1"}';
+select is(public.stripe_finance_exceptions(),null::jsonb,'customer cannot inspect finance queue');
+set local request.jwt.claims='{"sub":"a5000000-0000-4000-8000-000000000001","aal":"aal2"}';
+select ok(public.stripe_review_exception('evt_RefundFull','reviewed',gen_random_uuid()),'authorized finance reviewer can append a decision');
+select is(public.operations_report(current_date,current_date)->>'service_revenue_cents','0','financial reporting uses the current net settlement');
+reset role;
+select is(public.service_document(current_setting('phs.offer.invoice')::uuid,
+  (select id from app.payments where invoice_id=current_setting('phs.offer.invoice')::uuid))->>'adjustmentCents',
+  '6000','receipt records the current deduction while retaining the original payment');
 select * from finish();
 rollback;

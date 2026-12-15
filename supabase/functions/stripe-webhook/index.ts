@@ -1,5 +1,6 @@
 import { getStripeRuntime } from '../_shared/stripe-runtime.ts'
 import { readBoundedBody, stripeEvent, stripePaymentIntent, stripeSession, uuid, verifyStripeSignature } from '../_shared/stripe.ts'
+import { adjustmentEvents, adjustmentResource, normalizeAdjustment } from './adjustments.ts'
 
 const runtime = getStripeRuntime()
 const eventKinds: Record<string, string> = {
@@ -26,13 +27,33 @@ Deno.serve(async request => {
     }
     if (!delivery || !stripeEvent.test(delivery.id) || delivery.livemode !== false ||
       (delivery.account && delivery.account !== runtime.account)) return new Response(null, { status: 400 })
-    if (!Object.hasOwn(eventKinds, delivery.type)) return new Response(null, { status: 204 })
+    if (!Object.hasOwn(eventKinds, delivery.type) && !adjustmentEvents.has(delivery.type)) return new Response(null, { status: 204 })
     await runtime.verifyAccount()
     const event = await runtime.stripe('events/' + delivery.id)
     const object = event?.data?.object
     if (event?.id !== delivery.id || event.type !== delivery.type || event.livemode !== false ||
-      (event.account && event.account !== runtime.account) || object?.livemode !== false ||
+      (event.account && event.account !== runtime.account) ||
+      (object?.livemode !== false && !(event.type.startsWith('refund.') && object?.livemode === undefined)) ||
       !/^[A-Za-z0-9_]{5,140}$/.test(object?.id ?? '')) return new Response(null, { status: 400 })
+    if (adjustmentEvents.has(event.type)) {
+      const path = adjustmentResource(event.type,object.id)
+      if (!path || !Number.isSafeInteger(event.created) || event.created<1 || event.created*1000>Date.now()+300000)
+        return new Response(null, { status: 400 })
+      const latest = await runtime.stripe(path)
+      const adjustment = latest && normalizeAdjustment(latest,event.type,object.id)
+      if (!adjustment) return new Response(null, { status: 400 })
+      const intent = await runtime.stripe('payment_intents/' + adjustment.intent)
+      if (intent?.id!==adjustment.intent || intent.livemode!==false || intent.currency!=='usd' ||
+        intent.status!=='succeeded' || !Number.isSafeInteger(intent.amount_received) || intent.amount_received<adjustment.amount)
+        return new Response(null,{status:400})
+      if (!uuid.test(intent.metadata?.invoice ?? '') || !uuid.test(intent.metadata?.reservation ?? ''))
+        return new Response(null,{status:204})
+      const { data,error } = await runtime.db.rpc('stripe_record_adjustment', {
+        p_event:event.id,p_account:runtime.account,p_intent:adjustment.intent,p_object:object.id,
+        p_state:adjustment.state,p_amount:adjustment.amount,p_created:new Date(event.created*1000).toISOString(),
+      })
+      return new Response(null, { status: error || data==='awaiting_payment' ? 503 : 204 })
+    }
     let kind = eventKinds[event.type]
     const isSession = event.type.startsWith('checkout.session.')
     if (isSession && (!stripeSession.test(object.id) || object.object !== 'checkout.session' || object.mode !== 'payment'))

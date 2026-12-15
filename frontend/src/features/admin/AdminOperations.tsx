@@ -26,7 +26,7 @@ export function AdminReports() {
   const rows = query.data ? metrics.map(([field,label]) => ({ label,
     value: field.endsWith('_cents') ? dollars(query.data![field]) : new Intl.NumberFormat('en-US').format(query.data![field]),
   })) : null
-  const basis = 'UTC dates are inclusive. Verified service revenue excludes pending, rejected and reversed payments. Outstanding balances are current balances on invoices issued in the selected range.'
+  const basis = 'UTC dates are inclusive. Verified service revenue reflects eligible payments and current ledger adjustments. Outstanding balances are current balances on invoices issued in the selected range.'
   const filename = 'PHS-operations-' + range.from + '-' + range.through
   function filter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

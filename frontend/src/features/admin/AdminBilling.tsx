@@ -4,7 +4,8 @@ import { useSearchParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
 import type { Json } from '../../types/database.types'
 import { createOfferToken } from '../../lib/service-offer-link'
-import { offerInvitationsEnabled, serviceDocumentsEnabled, serviceOffersEnabled } from '../../lib/supabase'
+import { offerInvitationsEnabled, serviceDocumentsEnabled, serviceOffersEnabled, stripeAdjustmentsEnabled } from '../../lib/supabase'
+import { StripeFinanceQueue } from './StripeFinanceQueue'
 import { ServiceDocumentButton } from '../portal/ServiceDocumentButton'
 import { useAdminAuth } from './admin-auth-context'
 import { approveServiceOffer, runReleaseCommand, useAdminQuery, useReleasePage, uuidPattern } from './admin-data'
@@ -114,6 +115,7 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
     <PageHeading title={title}>
       {kind === 'quotes' && selectedMatch && <Button variant="navy" disabled={!catalog.data?.items.length} onClick={draft}>Create draft</Button>}
     </PageHeading>
+    {kind === 'payments' && canReview && stripeAdjustmentsEnabled && <div className="mb-4"><StripeFinanceQueue /></div>}
     {offerLink && <div className="mb-4"><Panel title="Customer offer link">
       <p className="mb-3 text-sm">Copy the link and share it through the approved customer channel. The customer must sign in with their verified account.</p>
       <input aria-label="Customer offer link" className="admin-input w-full" value={offerLink} readOnly onFocus={event => event.currentTarget.select()} />

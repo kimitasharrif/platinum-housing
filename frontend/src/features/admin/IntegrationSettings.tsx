@@ -32,9 +32,9 @@ export function IntegrationSettings() {
       </Panel>
       <Panel title="Production rollout">
         <Facts items={[
-          ['Stripe Checkout and webhooks', 'Not implemented'],
+          ['Stripe Checkout and signed webhooks', 'Isolated sandbox only'],
           ['Twilio SMS and callbacks', 'Not implemented'],
-          ['Offer reminders and expiration automation', 'Not implemented'],
+          ['Offer reminders and expiration automation', 'Worker available. Verify the schedule in Supabase.'],
         ]} />
         <p className="mt-3 text-sm">The existing business email queue and its delivery history are shown above. Provider acceptance and confirmed delivery are separate checks.</p>
       </Panel>

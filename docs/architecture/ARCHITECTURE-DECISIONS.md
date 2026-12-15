@@ -23,4 +23,6 @@ Accepted decisions reflect the current delivery directive. Proposed decisions re
 
 | ADR-015 | Implemented in part, gated | Extend offer fulfillment through the existing customer dispatch and A4 document infrastructure. PHS-AUTH-002, PHS-COM-001, PHS-FIN-001 and PHS-DEP-003. | AAL2 staff confirmation binds the approved destination. The protected dispatcher rechecks scope, destination, and offer validity before sending. PDFs use current verified ledger and booking data. Gmail business email uses a separate managed secret from Auth SMTP. |
 
+| ADR-016 | Implemented in part, sandbox gated | PHS-PAY-002 and PHS-FIN-001. Keep the original captured payment and append verified Stripe adjustment observations keyed by provider event. | Compute net entitlement per captured payment. Receipt and reporting projections reflect adjustments. AAL2 finance review is audit-only and separate from initiating a refund. No live Stripe credentials or production schedules are enabled. |
+
 For new decisions record date, owner, alternatives, security and compatibility impact, and affected tracker IDs. Link final implementation from the tracker.

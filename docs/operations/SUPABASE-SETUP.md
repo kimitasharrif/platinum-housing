@@ -103,6 +103,19 @@ For approved scheduling, store the dedicated `PHS_OFFER_INVITATION_JOB_SECRET` i
 
 Business Gmail SMTP requires its own `PHS_EMAIL_GMAIL_APP_PASSWORD` and uses TLS port 465. Keep `PHS_EMAIL_PROVIDER=resend` to use the previous transport. Provider submission does not confirm inbox receipt. Test the selected transport with the existing approved test inbox and keep the delivery flags off until receipt is confirmed. [Supabase Edge limits](https://supabase.com/docs/guides/functions/limits) · [Gmail SMTP](https://developers.google.com/workspace/gmail/imap/imap-smtp)
 
+Once the three workers and credentials have passed isolated tests, the [paused Cron installer](../../supabase/verification/install_paused_automation.sql) can register the offer, invitation, and email jobs after explicit deployment approval. It requires Vault entries named `phs_worker_origin`, `phs_offer_job_secret`, `phs_offer_invitation_job_secret`, and `phs_email_worker_secret`. Save credentials privately. Match each secret to its corresponding Edge runtime value. Verify the job names and inactive state in `cron.job`, and activate each one separately only after its own hosted acceptance. Review `cron.job_run_details` for database execution and the HTTP response separately for worker success. An enqueued HTTP request does not prove mail delivery. [Scheduling Edge Functions](https://supabase.com/docs/guides/functions/schedule-functions)
+
+Use the following operator checks in the intended project after installation. The activation example targets offer timing only. Apply the same command to `phs-service-offer-invitations` or `phs-business-email` only after the corresponding provider and worker tests pass. Set `active := false` to pause the selected job. The database feature and Edge runtime switches are independent of Cron.
+
+```sql
+select jobid, jobname, schedule, active
+from cron.job
+where jobname in ('phs-service-offer-jobs','phs-service-offer-invitations','phs-business-email');
+
+select cron.alter_job(jobid, active := true)
+from cron.job where jobname = 'phs-service-offer-jobs';
+```
+
 On December 14, 2026, the linked production project was updated to require a 12-character minimum for new passwords and allow `/portal/reset-password` alongside the existing staff recovery and both activation redirects. The configuration diff confirmed those were the only two changes. The app uses exact HTTPS destinations on the Vercel production origin.
 
 The owner must revoke the Gmail app password exposed in a screenshot in [Google App Passwords](https://myaccount.google.com/apppasswords). Generate a replacement only after revocation and enter it privately in the [production Supabase SMTP settings](https://supabase.com/dashboard/project/pidxyvgyetusvseioupp/auth/smtp). Set host `smtp.gmail.com`, port `587` with STARTTLS, and use the official Gmail address as both sender and username with display name Platinum Housing Solutions. Save the templates in [Auth email templates](https://supabase.com/dashboard/project/pidxyvgyetusvseioupp/auth/templates) after enabling SMTP. Verify staff activation, customer activation and both password recovery routes with approved test identities before switching on routine invitation sending. Use the respective Edge and production Vercel switches to stop sending if acceptance fails. See [the environment variable reference](ENVIRONMENT-VARIABLES.md).

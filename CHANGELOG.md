@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added sandbox Stripe refund and dispute reconciliation with immutable provider observations, net invoice settlement, adjusted receipts and financial review exports.
+- Added a reviewed operator script to register the offer, invitation and business mail schedules in an inactive state.
+
 - Added authorized A4 payment receipts and booking confirmations, offer-linked customer invitation dispatch and a scoped invitation queue.
 - Added a gated Gmail SMTP adapter with branded HTML and plain-text email, preserving the Resend transport.
 
