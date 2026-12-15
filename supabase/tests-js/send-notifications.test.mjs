@@ -59,6 +59,24 @@ test('Resend keeps the provider idempotency key and includes both formats', asyn
   assert.deepEqual(await send(mail),{status:'sent',providerId:'provider-fixture'})
 })
 
+test('service confirmation requires a fresh guard and uses the returned recipient', async () => {
+  const mail = { ...item, kind:'service_booking_confirmed' }
+  let sendCount=0
+  const dependencies={workerSecret:secret,siteOrigin:origin,claim:async()=>[mail],
+    async send(message) {
+      sendCount++
+      assert.equal(message.to,'changed@example.test')
+      assert.match(message.html,/The landlord makes the rental decision/)
+      return {status:'sent'}
+    },
+    async finish(){return true},
+  }
+  await createEmailWorker(dependencies)(request('Bearer '+secret))
+  assert.equal(sendCount,0)
+  await createEmailWorker({...dependencies,checkConfirmation:async()=>({state:'current',email:'changed@example.test'})})(request('Bearer '+secret))
+  assert.equal(sendCount,1)
+})
+
 test('a stale payment reminder is cancelled before provider dispatch', async () => {
   const worker = createEmailWorker({
     workerSecret: secret, siteOrigin: origin,

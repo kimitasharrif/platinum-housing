@@ -7,6 +7,8 @@ test('refund and dispute normalization require the expected canonical sandbox ob
     status:'pending',payment_intent:'pi_Fixture123' }
   assert.deepEqual(normalizeAdjustment(refund,'refund.updated',refund.id),{ intent:refund.payment_intent,state:'pending',amount:500 })
   assert.equal(normalizeAdjustment({...refund,livemode:true},'refund.updated',refund.id),null)
+  assert.equal(normalizeAdjustment({...refund,livemode:true},'refund.updated',refund.id,true)?.state,'pending')
+  assert.equal(normalizeAdjustment(refund,'refund.updated',refund.id,true),null)
   assert.equal(normalizeAdjustment({...refund,livemode:undefined},'refund.updated',refund.id)?.state,'pending')
   assert.equal(normalizeAdjustment({...refund,currency:'eur'},'refund.updated',refund.id),null)
   assert.equal(normalizeAdjustment({...refund,status:'won'},'refund.updated',refund.id),null)

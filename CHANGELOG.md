@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added separate gated live Stripe Checkout and signed webhook functions with live ledger reconciliation.
+- Added a scoped automation queue with overdue and failure counts, execution history, and a bounded staff retry.
+- Added branded booking, expiration, and refund emails with a final consent and state check.
+
 - Added sandbox Stripe refund and dispute reconciliation with immutable provider observations, net invoice settlement, adjusted receipts and financial review exports.
 - Added a reviewed operator script to register the offer, invitation and business mail schedules in an inactive state.
 

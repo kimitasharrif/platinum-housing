@@ -61,3 +61,9 @@ verify_jwt = false
 
 [functions.run-offer-jobs]
 verify_jwt = false
+
+[functions.stripe-live-checkout]
+verify_jwt = false
+
+[functions.stripe-live-webhook]
+verify_jwt = false

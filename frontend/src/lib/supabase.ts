@@ -47,6 +47,8 @@ export const customerInvitationsEnabled = env.VITE_CUSTOMER_INVITATIONS === 'tru
 export const staffManagementEnabled = env.VITE_STAFF_MANAGEMENT === 'true'
 export const serviceOffersEnabled = env.VITE_SERVICE_OFFERS === 'true'
 export const stripeSandboxEnabled = env.VITE_STRIPE_SANDBOX === 'true'
+export const stripeLiveEnabled = env.VITE_STRIPE_LIVE === 'true'
 export const serviceDocumentsEnabled = env.VITE_SERVICE_DOCUMENTS === 'true'
 export const offerInvitationsEnabled = env.VITE_OFFER_INVITATIONS === 'true'
 export const stripeAdjustmentsEnabled = env.VITE_STRIPE_ADJUSTMENTS === 'true'
+export const automationQueueEnabled = env.VITE_AUTOMATION_QUEUE === 'true'

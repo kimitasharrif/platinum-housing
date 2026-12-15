@@ -74,6 +74,15 @@ export function checkoutUrl(value: unknown): string | null {
 
 export function stripeClient(secret: string, fetcher = fetch) {
   if (!/^(sk|rk)_test_[A-Za-z0-9_]+$/.test(secret)) throw new Error('Stripe sandbox credential required')
+  return createStripeClient(secret,fetcher)
+}
+
+export function stripeLiveClient(secret: string, fetcher = fetch) {
+  if (!/^(sk|rk)_live_[A-Za-z0-9_]+$/.test(secret)) throw new Error('Stripe live credential required')
+  return createStripeClient(secret,fetcher)
+}
+
+function createStripeClient(secret: string, fetcher: typeof fetch) {
   return async (path: string, body?: URLSearchParams, idempotency?: string) => {
     const headers = new Headers({ Authorization: 'Bearer ' + secret, 'Stripe-Version': stripeVersion })
     if (idempotency) headers.set('Idempotency-Key', idempotency)

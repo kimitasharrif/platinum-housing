@@ -25,4 +25,7 @@ Accepted decisions reflect the current delivery directive. Proposed decisions re
 
 | ADR-016 | Implemented in part, sandbox gated | PHS-PAY-002 and PHS-FIN-001. Keep the original captured payment and append verified Stripe adjustment observations keyed by provider event. | Compute net entitlement per captured payment. Receipt and reporting projections reflect adjustments. AAL2 finance review is audit-only and separate from initiating a refund. No live Stripe credentials or production schedules are enabled. |
 
+| ADR-017 | Implemented, rollout gated | PHS-PAY-002. Use distinct live runtime entry points, credentials, merchant gates and mode-specific database operations. Share payment parsing and signature verification. | The production host cannot use the sandbox runtime. Checkout requires a verified merchant, approved terms, sandbox acceptance and a verified webhook. Disabling Checkout preserves the ability to process signed events for existing payments. |
+| ADR-018 | Implemented in part, rollout gated | PHS-NTF-002 and PHS-COM-001. Extend the current service jobs and email outbox. | Queue readings are case-scoped. One audited operator retry is available when the original job still qualifies. New booking, refund and expiration notices recheck consent and evidence before send. The existing paused Cron installer is unchanged. |
+
 For new decisions record date, owner, alternatives, security and compatibility impact, and affected tracker IDs. Link final implementation from the tracker.

@@ -18,10 +18,10 @@ export function adjustmentResource(eventType: string, id: string) {
   return null
 }
 
-export function normalizeAdjustment(value: Record<string, unknown>, eventType: string, id: string) {
+export function normalizeAdjustment(value: Record<string, unknown>, eventType: string, id: string, livemode = false) {
   const kind = eventType.startsWith('refund.') ? 'refund' : 'dispute'
   if (!adjustmentResource(eventType,id) || value.object!==kind || value.id!==id ||
-    (kind==='dispute' ? value.livemode!==false : value.livemode!==undefined && value.livemode!==false) ||
+    (kind==='dispute' ? value.livemode!==livemode : value.livemode!==undefined && value.livemode!==livemode) ||
     value.currency!=='usd' || typeof value.status!=='string' || !states[kind].has(value.status) ||
     typeof value.payment_intent!=='string' || !stripePaymentIntent.test(value.payment_intent) ||
     typeof value.amount!=='number' || !Number.isSafeInteger(value.amount) || value.amount<1 || value.amount>99999999) return null

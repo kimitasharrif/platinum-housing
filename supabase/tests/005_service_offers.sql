@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(64);
+select plan(82);
 insert into auth.users(id,email,email_confirmed_at) values
  ('a5000000-0000-4000-8000-000000000001','application-staff@example.test',now()),
  ('a5000000-0000-4000-8000-000000000002','application-finance@example.test',now()),
@@ -174,5 +174,56 @@ reset role;
 select is(public.service_document(current_setting('phs.offer.invoice')::uuid,
   (select id from app.payments where invoice_id=current_setting('phs.offer.invoice')::uuid))->>'adjustmentCents',
   '6000','receipt records the current deduction while retaining the original payment');
+update ops.service_offer_jobs set state='failed',attempts=5,due_at=now()-interval '10 minutes'
+where quote_id='a5000000-0000-4000-8000-000000000044' and kind='reminder_24h';
+set local role authenticated;
+set local request.jwt.claims='{"sub":"a5000000-0000-4000-8000-000000000003","aal":"aal1"}';
+select throws_ok($$select public.service_automation_queue()$$,'42501',null,'customers cannot read automation jobs');
+select throws_ok($$select public.retry_service_automation_job('a5000000-0000-4000-8000-000000000044','reminder_24h')$$,
+  '42501',null,'customers cannot retry automation jobs');
+set local request.jwt.claims='{"sub":"a5000000-0000-4000-8000-000000000001","aal":"aal2"}';
+select is(public.service_automation_queue('failed')->'items'->0->'history'->0->>'state','failed','queue displays recorded failure');
+select is(public.service_automation_queue('failed','UNMATCHED')->>'failed','0','case search narrows scoped metrics');
+select ok(public.retry_service_automation_job('a5000000-0000-4000-8000-000000000044','reminder_24h'),'staff can safely requeue a current failed reminder');
+select ok(not public.retry_service_automation_job('a5000000-0000-4000-8000-000000000044','reminder_24h'),'repeat request cannot reset the active job');
+reset role;
+update ops.service_offer_jobs set state='failed',attempts=5 where quote_id='a5000000-0000-4000-8000-000000000044' and kind='reminder_24h';
+set local role authenticated;
+select ok(not public.retry_service_automation_job('a5000000-0000-4000-8000-000000000044','reminder_24h'),'operator retry is capped after another failure');
+reset role;
+
+update ops.email_delivery_configuration set enabled=true;
+insert into app.email_preferences(profile_id,enabled) values('a5000000-0000-4000-8000-000000000003',true);
+insert into ops.email_outbox(id,event_key,recipient_id,customer_id,record_id,kind,state,lease_token)
+values('a5000000-0000-4000-8000-000000000070','booking-confirmed:fixture','a5000000-0000-4000-8000-000000000003',
+  'a5000000-0000-4000-8000-000000000013',current_setting('phs.offer.invoice')::uuid,'service_booking_confirmed',
+  'sending','a5000000-0000-4000-8000-000000000071');
+select is(public.prepare_service_confirmation_email('a5000000-0000-4000-8000-000000000070',
+  'a5000000-0000-4000-8000-000000000072')->>'state','retry','incorrect lease cannot dispatch');
+select is(public.prepare_service_confirmation_email('a5000000-0000-4000-8000-000000000070',
+  'a5000000-0000-4000-8000-000000000071')->>'state','cancelled','reopened booking cancels a stale confirmation');
+select throws_ok($$select public.stripe_live_checkout_reserve(current_setting('phs.offer.invoice')::uuid,
+  'a5000000-0000-4000-8000-000000000003','balance','acct_SandboxFixture')$$,'42501',null,'live checkout defaults closed');
+select throws_ok($$update ops.stripe_live_configuration set account_id='acct_SandboxFixture',checkout_enabled=true$$,
+  '23514',null,'live checkout requires all acceptance approvals');
+update ops.stripe_live_configuration set account_id='acct_SandboxFixture',events_enabled=true,checkout_enabled=true,
+  merchant_verified=true,sandbox_accepted=true,approved_terms_version='offer-fixture',webhook_verified=true;
+update ops.stripe_checkouts set state='expired' where invoice_id=current_setting('phs.offer.invoice')::uuid and state='reserved';
+select set_config('phs.offer.live_checkout', public.stripe_live_checkout_reserve(current_setting('phs.offer.invoice')::uuid,
+  'a5000000-0000-4000-8000-000000000003','balance','acct_SandboxFixture')->>'id',true);
+select is(public.stripe_checkout_bind(current_setting('phs.offer.live_checkout')::uuid,'cs_test_OtherFixture'),false,
+  'sandbox RPC cannot bind a live checkout');
+select ok(public.stripe_live_checkout_bind(current_setting('phs.offer.live_checkout')::uuid,'cs_live_PaymentFixture'),'live Checkout Session binds');
+select is(public.stripe_record_event('evt_TestCrossMode','acct_SandboxFixture','paid','cs_live_PaymentFixture',
+  current_setting('phs.offer.live_checkout')::uuid,current_setting('phs.offer.invoice')::uuid,'pi_LiveFixture',30000,'usd'),'mismatch',
+  'sandbox event cannot settle a live reservation');
+select is(public.stripe_live_record_event('evt_LiveFixture','acct_SandboxFixture','paid','cs_live_PaymentFixture',
+  current_setting('phs.offer.live_checkout')::uuid,current_setting('phs.offer.invoice')::uuid,'pi_LiveFixture',30000,'usd'),'handled',
+  'trusted live reconciliation writes a provider payment');
+select is((select verified_cents from app.invoices where id=current_setting('phs.offer.invoice')::uuid),30000::bigint,'live payment settles the remaining balance');
+select is(public.stripe_record_adjustment('evt_TestLiveRefund','acct_SandboxFixture','pi_LiveFixture','re_LiveFixture',
+  'succeeded',500,now()),'awaiting_payment','sandbox refund cannot deduct a live payment');
+select is(public.stripe_live_record_adjustment('evt_LiveRefundFixture','acct_SandboxFixture','pi_LiveFixture','re_LiveFixture',
+  'succeeded',500,now()),'handled','trusted live refund follows the same ledger rules');
 select * from finish();
 rollback;

@@ -3,7 +3,8 @@ import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
-import { rentalApplicationsEnabled, releaseOperationsEnabled, serviceDocumentsEnabled, serviceOffersEnabled, stripeSandboxEnabled, supabase } from '../../lib/supabase'
+import { rentalApplicationsEnabled, releaseOperationsEnabled, serviceDocumentsEnabled, serviceOffersEnabled,
+  stripeLiveEnabled, stripeSandboxEnabled, supabase } from '../../lib/supabase'
 import { hashOfferToken, offerTokenPattern } from '../../lib/service-offer-link'
 import { exchangeRecovery } from '../../lib/auth-recovery'
 import { useAdminQuery, uuidPattern } from '../admin/admin-data'
@@ -354,15 +355,18 @@ function InvoicePage() {
     'service_invoice_details', { p_invoice: id ?? '' }, serviceOffersEnabled && Boolean(item),
   )
   const returnStatus = params.get('checkout')
+  const production = location.origin === 'https://platinum-housing-solutions.vercel.app'
+  const checkoutFunction = production ? (stripeLiveEnabled ? 'stripe-live-checkout' : null)
+    : (stripeSandboxEnabled ? 'stripe-checkout' : null)
   const [checkoutError, setCheckoutError] = useState('')
   const [starting, setStarting] = useState(false)
   const startLock = useRef(false)
   async function pay(kind: 'deposit' | 'balance') {
-    if (!supabase || !id || startLock.current) return
+    if (!supabase || !id || !checkoutFunction || startLock.current) return
     startLock.current = true
     setStarting(true); setCheckoutError('')
     try {
-      const { data, error } = await supabase.functions.invoke<{ url: string }>('stripe-checkout',{ body: { invoice: id, kind } })
+      const { data, error } = await supabase.functions.invoke<{ url: string }>(checkoutFunction,{ body: { invoice: id, kind } })
       if (error || typeof data?.url !== 'string') throw new Error('Checkout unavailable')
       const url = new URL(data.url)
       if (url.origin !== 'https://checkout.stripe.com' || !url.pathname.startsWith('/c/pay/') || url.username || url.password)
@@ -383,7 +387,7 @@ function InvoicePage() {
           {id && serviceDocumentsEnabled && ['booked','fully_paid'].includes(service.data.booking.state) &&
             <div className="mt-3"><ServiceDocumentButton invoice={id} /></div>}
         </div>}
-        {stripeSandboxEnabled && service.data && <div className="mb-4 grid gap-3">
+        {checkoutFunction && service.data && <div className="mb-4 grid gap-3">
           {returnStatus === 'returned' && <p role="status">{service.data.checkoutState === 'paid'
             ? 'The latest checkout payment is verified.' : 'We are checking the status of your payment.'}</p>}
           {returnStatus === 'cancelled' && <p role="status">You left checkout. Check the payment status before trying again.</p>}

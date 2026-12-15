@@ -18,6 +18,9 @@ const subjects = {
   application_landlord_decision: 'Rental application decision available',
   delivery_test: 'Email delivery test',
   service_offer_reminder: 'Service offer payment reminder',
+  service_booking_confirmed: 'Housing assistance booking confirmed',
+  service_offer_expired: 'Housing assistance offer expired',
+  service_refund_confirmed: 'Service fee refund confirmed',
 } as const
 
 type Kind = keyof typeof subjects
@@ -30,8 +33,14 @@ type Dependencies = {
   send: (input: Mail) => Promise<Outcome>
   finish: (item: Item, outcome: Outcome) => Promise<boolean>
   checkReminder?: (item: Item) => Promise<'current' | 'cancelled' | 'retry'>
+  checkConfirmation?: (item: Item) => Promise<{state:'current';email:string} | {state:'cancelled'|'retry'}>
 }
 
+const confirmations = {
+  service_booking_confirmed: 'Your housing assistance service booking is confirmed. Sign in to see your booking and payment details. The landlord makes the rental decision.',
+  service_offer_expired: 'Your housing assistance offer has expired. Sign in for the latest update and contact the housing team if you need assistance.',
+  service_refund_confirmed: 'A refund on your housing assistance service fee has been confirmed. Sign in to review your invoice and payment activity.',
+}
 const digest = (value: string) => createHash('sha256').update(value).digest()
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -55,12 +64,21 @@ export function createEmailWorker(dependencies: Dependencies) {
           if (readiness === 'cancelled') return true
           if (readiness === 'retry') return dependencies.finish(item, { status: 'retry' })
         }
+        let recipient = item.email
+        const confirmation = Object.hasOwn(confirmations,item.kind) ? confirmations[item.kind as keyof typeof confirmations] : undefined
+        if (confirmation) {
+          const readiness = await dependencies.checkConfirmation?.(item) ?? {state:'retry'}
+          if (readiness.state==='cancelled') return true
+          if (readiness.state!=='current' || readiness.email.length>254 || !email.test(readiness.email))
+            return dependencies.finish(item,{status:'retry'})
+          recipient = readiness.email
+        }
         const subject = subjects[item.kind]
         const route = item.kind === 'screening_received' ? '/admin/login' : '/portal/login'
         const url=dependencies.siteOrigin+route
-        const message='There is an update from Platinum Housing Solutions. Sign in to view it securely.'
+        const message=confirmation ?? 'There is an update from Platinum Housing Solutions. Sign in to view it securely.'
         const outcome = await dependencies.send({
-          to: item.email, subject: 'Platinum Housing Solutions: ' + subject,
+          to: recipient, subject: 'Platinum Housing Solutions: ' + subject,
           text: message+'\n\n'+url,
           html: '<div style="font-family:Arial,sans-serif;color:#0B1F3B"><div style="padding:16px;background:#0B1F3B;color:#fff;border-bottom:4px solid #D4AF6B">Platinum Housing Solutions</div>'
             + '<h1>'+escape(subject)+'</h1><p>'+escape(message)+'</p><p><a href="'+escape(url)+'">Sign in to view the update</a></p></div>',

@@ -32,7 +32,7 @@ export function IntegrationSettings() {
       </Panel>
       <Panel title="Production rollout">
         <Facts items={[
-          ['Stripe Checkout and signed webhooks', 'Isolated sandbox only'],
+          ['Stripe Checkout and signed webhooks', 'Separate sandbox and live runtimes. Verify readiness in Stripe.'],
           ['Twilio SMS and callbacks', 'Not implemented'],
           ['Offer reminders and expiration automation', 'Worker available. Verify the schedule in Supabase.'],
         ]} />

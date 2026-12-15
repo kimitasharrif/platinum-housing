@@ -3,7 +3,8 @@ import { useAdminQuery } from './admin-data'
 import type { Activity } from './admin-data'
 import { ActivityList, Badge, DataTable, Facts, LoadState, PageHeading, Panel, RecordLink } from './AdminUi'
 import { dateTime, dollars } from './admin-format'
-import { offerInvitationsEnabled, serviceOffersEnabled } from '../../lib/supabase'
+import { automationQueueEnabled, offerInvitationsEnabled, serviceOffersEnabled } from '../../lib/supabase'
+import { AutomationQueue } from './AutomationQueue'
 import { useAdminAuth } from './admin-auth-context'
 
 type Dashboard = {
@@ -59,6 +60,7 @@ export function DashboardPage() {
         { label: 'Next check', cell: row => row.next_attempt_at && ['queued','sending'].includes(row.state) ? dateTime(row.next_attempt_at) : '—' },
       ]} />}
     </Panel></div>}
+    {automationQueueEnabled && access?.permissions.includes('quotes.manage') && <div className="mt-6"><AutomationQueue /></div>}
     <div className="mt-6 grid gap-4 xl:grid-cols-2">
       <Panel title="Recent submissions">
         <DataTable items={recent} identify={(row) => row.id} empty="New submissions will appear here once requests are received." columns={[

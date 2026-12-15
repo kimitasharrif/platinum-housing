@@ -44,6 +44,12 @@ const handler = client && send && createEmailWorker({
     return data
   },
   send,
+  async checkConfirmation(item) {
+    const {data,error}=await client.rpc('prepare_service_confirmation_email',{p_id:item.id,p_lease:item.lease_token})
+    if (error) return {state:'retry'}
+    if (data?.state==='cancelled') return {state:'cancelled'}
+    return data?.state==='current' && typeof data.email==='string' ? {state:'current',email:data.email} : {state:'retry'}
+  },
   async finish(item, outcome) {
     const { data, error } = await client.rpc('notification_email_finish', {
       p_id: item.id, p_lease: item.lease_token, p_state: outcome.status, p_provider_id: outcome.providerId,
