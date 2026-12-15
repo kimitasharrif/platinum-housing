@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(82);
+select plan(84);
 insert into auth.users(id,email,email_confirmed_at) values
  ('a5000000-0000-4000-8000-000000000001','application-staff@example.test',now()),
  ('a5000000-0000-4000-8000-000000000002','application-finance@example.test',now()),
@@ -225,5 +225,19 @@ select is(public.stripe_record_adjustment('evt_TestLiveRefund','acct_SandboxFixt
   'succeeded',500,now()),'awaiting_payment','sandbox refund cannot deduct a live payment');
 select is(public.stripe_live_record_adjustment('evt_LiveRefundFixture','acct_SandboxFixture','pi_LiveFixture','re_LiveFixture',
   'succeeded',500,now()),'handled','trusted live refund follows the same ledger rules');
+insert into app.customer_invitations(id,customer_id,expected_user_id,destination,claimed_at)
+values('a5000000-0000-4000-8000-000000000081','a5000000-0000-4000-8000-000000000013',
+  'a5000000-0000-4000-8000-000000000003','application-tenant@example.test',now());
+insert into ops.customer_invitation_dispatches(id,customer_id,case_id,actor_id,destination,invitation_id,state)
+values('a5000000-0000-4000-8000-000000000082','a5000000-0000-4000-8000-000000000013',
+  'a5000000-0000-4000-8000-000000000031','a5000000-0000-4000-8000-000000000001','application-tenant@example.test',
+  'a5000000-0000-4000-8000-000000000081','provider_accepted');
+set local role authenticated;
+set local request.jwt.claims='{"sub":"a5000000-0000-4000-8000-000000000003","aal":"aal1"}';
+select is(public.customer_activation_destination()->>'caseId','a5000000-0000-4000-8000-000000000031',
+  'verified customer activation resumes the authorized case');
+set local request.jwt.claims='{"sub":"a5000000-0000-4000-8000-000000000004","aal":"aal1"}';
+select is(public.customer_activation_destination(),null::jsonb,'unrelated customer sees no continuation');
+reset role;
 select * from finish();
 rollback;

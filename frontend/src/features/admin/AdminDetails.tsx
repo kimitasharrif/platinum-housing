@@ -2,17 +2,16 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
-import { customerInvitationsEnabled, releaseOperationsEnabled } from '../../lib/supabase'
+import { releaseOperationsEnabled } from '../../lib/supabase'
 import type { Json } from '../../types/database.types'
 import { moveTimes, normalizePhone, stateLabels } from '../screening/screening.validation'
 import { useAdminAuth } from './admin-auth-context'
-import { prepareCustomerInvite, useAdminQuery, uuidPattern } from './admin-data'
+import { useAdminQuery, uuidPattern } from './admin-data'
 import type { CaseDetail, CustomerDetail, ScreeningDetail, StaffMember } from './admin-data'
 import { ActivityList, Badge, CommandDialog, Facts, LoadState, Notes, PageHeading, Panel, RecordLink } from './AdminUi'
 import { dateTime, dollars, statusLabel } from './admin-format'
 
 import { CustomerPortalCard } from './CustomerPortalCard'
-import { InvitationReadiness } from './InvitationReadiness'
 
 const field = (form: FormData, key: string) => String(form.get(key) ?? '').trim()
 
@@ -121,8 +120,6 @@ export function CustomerDetailPage() {
   const valid = uuidPattern.test(id)
   const query = useAdminQuery<CustomerDetail, 'get_customer'>('get_customer', { p_id: id }, valid)
   const [dialog, setDialog] = useState<DialogOptions | null>(null)
-  const [invitation, setInvitation] = useState<{ customerId: string; href: string } | null>(null)
-  const [preparingInvitation, setPreparingInvitation] = useState(false)
   if (!valid) return <MissingRecord />
   if (!query.data) return <><PageHeading title="Customer profile" /><LoadState busy={query.busy} error={query.error} retry={query.reload} /></>
   const row = query.data
@@ -144,28 +141,19 @@ export function CustomerDetailPage() {
           <label className="grid gap-2 text-sm font-semibold text-navy">Contact preference<select className="admin-input" name="preference" defaultValue={row.preference}>
             <option value="email">Email</option><option value="phone">Phone</option><option value="sms">Text message</option>
           </select></label>
-          <label className="grid gap-2 text-sm font-semibold text-navy">Customer status<select className="admin-input" name="status" defaultValue={row.status} disabled={customerInvitationsEnabled && row.status !== 'provisional'}>
+          <label className="grid gap-2 text-sm font-semibold text-navy">Customer status<select className="admin-input" name="status" defaultValue={row.status} disabled={row.status !== 'provisional'}>
             <option value="provisional">Provisional</option><option value="active">Active</option><option value="inactive">Inactive</option>
           </select></label>
         </>,
       })}>Edit contact</Button>
       <Button variant="outline" onClick={() => setDialog({ title: 'Add customer note', action: 'customer.note',
         children: <Area label="Private internal note" />, format: (f) => ({ note: field(f, 'note') }) })}>Add note</Button>
-      {!customerInvitationsEnabled && row.status === 'provisional' && row.email && auth.access?.permissions.includes('customers.invite') &&
-        <Button variant="outline" onClick={() => setPreparingInvitation(true)}>Prepare portal invitation</Button>}
     </PageHeading>
-    {!customerInvitationsEnabled && row.status === 'provisional' && auth.access?.permissions.includes('customers.invite') &&
-      <div className="mb-4"><InvitationReadiness audience="customer" /></div>}
-    {!customerInvitationsEnabled && invitation?.customerId === id && <div className="mb-4"><Panel title="Portal invitation ready">
-      <p className="mb-3 text-sm text-muted">Send this link through the approved customer channel. The invitation expires after 24 hours.</p>
-      <label className="grid gap-1.5 text-sm font-semibold text-navy">Invitation link<input className="admin-input" value={invitation.href}
-        readOnly onFocus={(event) => event.currentTarget.select()} /></label>
-    </Panel></div>}
     <div className="grid gap-4 lg:grid-cols-2">
       <Panel title="Contact information"><Facts items={[
         ['Email', row.email], ['Phone', row.phone], ['Contact preference', row.preference], ['Last updated', dateTime(row.updated_at)],
       ]} /></Panel>
-      {customerInvitationsEnabled && auth.access?.permissions.includes('customers.invite') && <CustomerPortalCard key={id} customer={row} />}
+      {auth.access?.permissions.includes('customers.invite') && <CustomerPortalCard key={id} customer={row} />}
       <Panel title="Private notes"><Notes notes={row.notes} /></Panel>
       <Panel title="Screening history">
         {row.screenings.length ? <ul className="divide-y divide-line text-sm">{row.screenings.map((screening) => <li className="flex flex-wrap justify-between gap-2 py-3" key={screening.id}>
@@ -180,20 +168,6 @@ export function CustomerDetailPage() {
       <Panel title="Profile activity"><ActivityList activity={row.activity} /></Panel>
     </div>
     <DialogAction config={dialog} id={id} close={() => setDialog(null)} done={query.reload} />
-    {!customerInvitationsEnabled && preparingInvitation && <CommandDialog title="Prepare portal invitation" action="customer.invite" id={id} run={prepareCustomerInvite}
-      format={(form) => field(form, 'authId')} submitLabel="Prepare invitation" onClose={() => setPreparingInvitation(false)}
-      onDone={(invitationId) => {
-        if (invitationId) {
-          const link = new URL('/portal/accept-invite', location.origin)
-          link.searchParams.set('invite', invitationId)
-          setInvitation({ customerId: id, href: link.href })
-        }
-        setPreparingInvitation(false)
-      }}>
-      <p className="text-sm text-muted">Confirm the applicant’s identity and the verified Auth account before preparing an invitation.</p>
-      <label className="grid gap-1.5 text-sm font-semibold text-navy">Verified Auth user UUID<input className="admin-input"
-        name="authId" maxLength={36} required /></label>
-    </CommandDialog>}
   </>
 }
 

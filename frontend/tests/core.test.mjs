@@ -2,6 +2,22 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { authStage, protectedDestination, staffHome } from '../src/features/admin/auth-state.ts'
 import { normalizePhone, parseMoney, readScreening } from '../src/features/screening/screening.validation.ts'
+import { propertyCents, propertyPayload } from '../src/features/admin/property-validation.ts'
+
+test('property amounts preserve cents, and studio and ZIP+4 are submitted as intended', () => {
+  assert.equal(propertyCents('.50'),50)
+  assert.equal(propertyCents('1000.09'),100009)
+  assert.throws(()=>propertyCents('0'),/Monthly rent/)
+  assert.throws(()=>propertyCents('2000000',true),/Security deposit/)
+  const form=new FormData()
+  Object.entries({label:'Studio',address:'1 Sample Way',unit:'3',city:'Boston',region:'MA',postal:'02108-0123',
+    bedrooms:'0',type:'apartment',landlord:'fixture',rent:'999.99',deposit:'0'}).forEach(([k,v])=>form.set(k,v))
+  assert.deepEqual(propertyPayload(form),{ landlordId:'fixture',label:'Studio',housingType:'apartment',address:'1 Sample Way, Unit 3',
+    city:'Boston',region:'MA',postalCode:'02108-0123',bedrooms:0,rentCents:99999,depositCents:0,availableOn:null,
+    requirements:'',sourceUrl:'',expectedVersion:undefined })
+  form.set('source','http://listings.example.test/property')
+  assert.throws(()=>propertyPayload(form),/HTTPS/)
+})
 import { createOfferToken, hashOfferToken, offerTokenPattern } from '../src/lib/service-offer-link.ts'
 
 test('offer token hashing accepts only 32 random bytes encoded as lowercase hex', async () => {

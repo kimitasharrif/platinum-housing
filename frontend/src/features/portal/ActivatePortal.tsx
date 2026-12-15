@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
-import { offerInvitationsEnabled, serviceOffersEnabled, supabase } from '../../lib/supabase'
+import { customerInviteResumeEnabled, offerInvitationsEnabled, serviceOffersEnabled, supabase } from '../../lib/supabase'
+import { uuidPattern } from '../admin/admin-data'
 import { inviteToken } from '../../lib/auth-invitation'
 import { Field } from '../admin/AdminReleaseUi'
 import { PageHeading, Panel, RecordLink } from '../admin/AdminUi'
@@ -24,7 +25,15 @@ export function ActivatePortal() {
   async function openPortal() {
     let destination = '/portal'
     try {
-      if (supabase && offerInvitationsEnabled && serviceOffersEnabled) {
+      if (supabase && customerInviteResumeEnabled) {
+        const next = await supabase.rpc('customer_activation_destination',{})
+        if (!next.error && next.data && typeof next.data==='object' && !Array.isArray(next.data)) {
+          const {caseId,quoteId}=next.data
+          if (serviceOffersEnabled && typeof quoteId==='string' && uuidPattern.test(quoteId)) destination='/portal/quotes/'+quoteId
+          else if (typeof caseId==='string' && uuidPattern.test(caseId)) destination='/portal/cases/'+caseId
+        }
+      }
+      if (destination==='/portal' && supabase && offerInvitationsEnabled && serviceOffersEnabled) {
         const offer = await supabase.rpc('current_customer_service_offer')
         if (!offer.error && offer.data) destination = '/portal/quotes/' + offer.data
       }

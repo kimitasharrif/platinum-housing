@@ -105,7 +105,7 @@ export function CommandDialog({ title, action, id, children, submitLabel = 'Save
     if (pending.current || submitDisabled) return
     let payload: Json
     try { payload = format(new FormData(event.currentTarget)) }
-    catch { setError('Check the entered values and try again.'); return }
+    catch (error) { setError(error instanceof AdminDataError ? error.message : 'Check the entered values and try again.'); return }
     const body = JSON.stringify(payload)
     const key = attempt.current?.body === body ? attempt.current.key : crypto.randomUUID()
     attempt.current = { body, key }

@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(76);
+select plan(80);
 
 insert into auth.users(id,email,email_confirmed_at) values
   ('f0700000-0000-4000-8000-000000000001','commerce-staff@example.test',now()),
@@ -71,6 +71,12 @@ select throws_ok($$select public.billing_command('quote.draft',null,(select quot
 select lives_ok($$select public.inventory_command('property.verify','f0700000-0000-4000-8000-000000000042',
   jsonb_build_object('expectedVersion',2,'validUntil',now()+interval '12 hours','evidence','test confirmation'),gen_random_uuid())$$,'property availability verified');
 select lives_ok($$select public.inventory_command('match.transition','f0700000-0000-4000-8000-000000000043','{"expectedVersion":1,"state":"verified"}',gen_random_uuid())$$,'match verified');
+select is(jsonb_array_length(public.property_directory('{"city":"Example City","region":"DC","state":"verified"}')->'items'),
+  1,'directory returns matching verified listings');
+select is(jsonb_array_length(public.property_directory('{"bedrooms":20}')->'items'),0,'property filters run before pagination');
+select is(public.property_directory('{}',null,'f0700000-0000-4000-8000-000000000042')->'matches'->0->>'id',
+  'f0700000-0000-4000-8000-000000000043','scoped staff see related matches');
+select throws_ok($$select public.prepare_customer_invite(null,null)$$,'42501',null,'ordinary staff cannot execute legacy invitation provisioning');
 select lives_ok($$select public.inventory_command('match.transition','f0700000-0000-4000-8000-000000000043','{"expectedVersion":2,"state":"presented"}',gen_random_uuid())$$,'current match presented');
 select throws_ok($$select public.billing_command('quote.draft',null,(select quote_payload || '{"caseId":"f0700000-0000-4000-8000-000000000032"}' from commerce_fixture),gen_random_uuid())$$,
   '23514',null,'wrong case cannot quote the match');

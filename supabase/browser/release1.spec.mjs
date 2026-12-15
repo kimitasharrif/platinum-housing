@@ -121,27 +121,35 @@ async function createOpportunity(page, caseId, suffix) {
   await save(page)
   await button(landlordRow, 'Verify').click()
   await fill(dialog(page), 'Verification reference', 'PRIVATE LANDLORD EVIDENCE')
+  await dialog(page).getByRole('checkbox').check()
   await save(page)
 
   await page.goto('/admin/properties')
   await button(page, 'Add property').click()
   const listing = 'Local property ' + suffix
-  await select(dialog(page), 'Landlord', { label: landlord })
-  await fill(dialog(page), 'Listing name', listing)
+  await fill(dialog(page), 'Property name', listing)
   await fill(dialog(page), 'Street address', '10 Synthetic Avenue')
   await fill(dialog(page), 'City', 'Fixture City')
-  await fill(dialog(page), 'State code', 'DC')
+  await select(dialog(page), 'State or district', 'DC')
   await fill(dialog(page), 'ZIP code', '20001')
-  await fill(dialog(page), 'Bedrooms', '1')
+  await fill(dialog(page), 'Bedrooms (0 for studio)', '1')
+  await button(dialog(page), 'Next').click()
+  await select(dialog(page), 'Select landlord', { label: landlord+' · Verified' })
+  await button(dialog(page), 'Next').click()
   await fill(dialog(page), 'Monthly rent in USD', '1200.00')
-  await save(page)
+  await button(dialog(page), 'Next').click()
+  await save(page, 'Save property')
   const listingRow = page.getByRole('row').filter({ hasText: listing })
   await button(listingRow, 'Edit').click()
-  await fill(dialog(page), 'Deposit in USD', '100.00')
-  await save(page)
+  await button(dialog(page), 'Next').click()
+  await button(dialog(page), 'Next').click()
+  await fill(dialog(page), 'Security deposit in USD', '100.00')
+  await button(dialog(page), 'Next').click()
+  await save(page, 'Save property')
   await button(listingRow, 'Verify').click()
   await fill(dialog(page), 'Verification reference', 'PRIVATE PROPERTY EVIDENCE')
   await fill(dialog(page), 'Availability verification expires', localDate(new Date(Date.now() + 86_400_000)).slice(0, 16))
+  await dialog(page).getByRole('checkbox').check()
   await save(page)
 
   await page.goto('/admin/matches?case=' + caseId)
@@ -182,10 +190,11 @@ async function getMail(email, subject) {
 
 async function invite(page, customerPage, customerRecord, user) {
   await page.goto('/admin/customers/' + customerRecord.customer)
-  await button(page, 'Prepare portal invitation').click()
-  await fill(dialog(page), 'Verified Auth user UUID', user.id)
-  await save(page, 'Prepare invitation')
-  const link = await page.getByLabel('Invitation link', { exact: true }).inputValue()
+  await expect(page.getByRole('heading',{name:'Customer portal'})).toBeVisible()
+  // This test covers existing engineering-issued invitations and portal access.
+  // The ordinary staff UI never issues this legacy link.
+  const id=localSql(`select ops.prepare_customer_invitation(${uuid(customerRecord.customer)},${uuid(user.id)});`)
+  const link=origin+'/portal/accept-invite?invite='+id
   expect(new URL(link).origin).toBe(origin)
   expect(user.email.endsWith('@example.test')).toBe(true)
   const response = await fetch(mail + '/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({

@@ -93,13 +93,6 @@ export function sendCaseMessage(staff: boolean, caseId: string, messageId: strin
   return request('case_messages_send', { p_staff: staff, p_case: caseId, p_message_id: messageId, p_template: template })
 }
 
-export async function prepareCustomerInvite(_action: string, customer: string | null, payload: Json) {
-  if (!customer || typeof payload !== 'string' || !uuidPattern.test(payload)) {
-    throw new AdminDataError('Enter the verified Auth user UUID.')
-  }
-  return await request('prepare_customer_invite', { p_customer: customer, p_expected_user: payload }) as { id?: string }
-}
-
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function useReleasePage() {

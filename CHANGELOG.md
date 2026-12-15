@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Made the direct customer invitation panel available while sending is paused and removed normal Auth UUID provisioning.
+- Added a four-step property editor, searchable inline landlord registration, property inspection, and searchable verified matching with customer-stated preferences.
+- Prepared an additive migration for property counts and filters, case-linked customer activation continuation, and retirement of browser access to the old invitation RPC.
+
 - Added separate gated live Stripe Checkout and signed webhook functions with live ledger reconciliation.
 - Added a scoped automation queue with overdue and failure counts, execution history, and a bounded staff retry.
 - Added branded booking, expiration, and refund emails with a final consent and state check.

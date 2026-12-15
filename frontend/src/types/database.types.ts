@@ -634,6 +634,8 @@ isOneToOne: false
             offer_invitation_queue: { Args: Record<PropertyKey, never>; Returns: Json }
             service_offer_payment_options: { Args: { p_quote: string }; Returns: Json }
             service_invoice_details: { Args: { p_invoice: string }; Returns: Json }
+            property_directory: { Args: { p_filters?: Json; p_after?: string; p_property?: string }; Returns: Json }
+            customer_activation_destination: { Args: Record<PropertyKey, never>; Returns: Json }
             service_offer_operations: { Args: Record<PropertyKey, never>; Returns: Json }
             stripe_finance_exceptions: { Args: Record<PropertyKey, never>; Returns: Json }
             service_automation_queue: { Args: { p_filter: string; p_reference: string; p_offset: number }; Returns: Json }

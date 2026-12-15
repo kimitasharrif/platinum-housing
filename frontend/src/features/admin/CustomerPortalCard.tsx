@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { Button } from '../../components/ui/Button'
-import { supabase } from '../../lib/supabase'
+import { customerInvitationsEnabled, supabase } from '../../lib/supabase'
 import type { Json } from '../../types/database.types'
 import type { CustomerDetail } from './admin-data'
 import { AdminDataError, useAdminQuery } from './admin-data'
-import { CommandDialog, Facts, LoadState, Panel } from './AdminUi'
+import { CommandDialog, Facts, LoadState, Panel, RecordLink } from './AdminUi'
+import { InvitationReadiness } from './InvitationReadiness'
 import { dateTime, formText } from './admin-format'
 
 export const COMMUNICATION_SENDER = 'platinumhousingsolutions@gmail.com'
@@ -22,6 +23,7 @@ const labels: Record<string, string> = {
 async function manage(action: string, customer: string | null, payload: Json, request: string) {
   if (!supabase || !customer) throw new AdminDataError('Customer portal management is unavailable.')
   if (action === 'send') {
+    if (!customerInvitationsEnabled) throw new AdminDataError('Invitation delivery is paused.')
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new AdminDataError('Confirm the recipient before sending.')
     const { data,error } = await supabase.functions.invoke<{ state: string }>('customer-invitations',{
       body: { customer, request, ...payload }, timeout: 20_000,
@@ -53,14 +55,19 @@ export function CustomerPortalCard({ customer }: { customer: CustomerDetail }) {
   function close() { setAction(null); status.reload() }
 
   return <Panel title="Customer portal">
+    {!customerInvitationsEnabled && <div className="mb-4"><InvitationReadiness audience="customer" /></div>}
+    <Facts items={[[ 'Customer', name ],[ 'Saved email', customer.email ?? 'No email saved' ]]} />
     <LoadState busy={status.busy} error={status.error} retry={status.reload} />
     {feedback && <p role="status" className="mb-3">{feedback}</p>}
-    {item && <>
+    {item && <div className="mt-4">
       <Facts items={[
         ['Portal account',labels[item.account]],[ 'Verified email', item.emailVerified ? 'Verified' : 'Unverified' ],
         ['Invitation',labels[item.state]],[ 'Last invitation',dates(item.lastInvitation) ],
         ['Activated',dates(item.activatedAt)],[ 'Last successful sign-in',dates(item.lastSignIn) ],
       ]}/>
+      {!!customer.cases.length && <ul className="mt-3 flex flex-wrap gap-3 text-sm" aria-label="Associated housing cases">
+        {customer.cases.map(item => <li key={item.id}><RecordLink to={'/admin/cases/'+item.id}>{item.reference}</RecordLink></li>)}
+      </ul>}
       <div className="mt-4 flex flex-wrap gap-2">
         {customer.status==='provisional' && customer.email && item.account==='unlinked' && item.state!=='sending' &&
           <Button variant="navy" onClick={() => setAction('send')}>{item.state==='not_invited' ? 'Invite customer' : 'Resend invitation'}</Button>}
@@ -74,8 +81,9 @@ export function CustomerPortalCard({ customer }: { customer: CustomerDetail }) {
           <li className="py-2" key={entry.created_at+index}>{dates(entry.created_at)} · {labels[entry.state] ?? entry.state}</li>)}</ul>
           : <p className="mt-2 text-sm">No automated delivery attempts yet.</p>}
       </details>
-    </>}
+    </div>}
     {action && <CommandDialog title={titles[action]} action={action} id={customer.id} run={manage} onClose={close}
+      submitDisabled={action==='send' && !customerInvitationsEnabled}
       submitLabel={action==='send' ? 'Send invitation' : titles[action]}
       format={form => action==='send' ? { confirmed:form.has('confirmed'),caseId:formText(form,'caseId') || undefined } : {}}
       onDone={result => {
@@ -84,12 +92,17 @@ export function CustomerPortalCard({ customer }: { customer: CustomerDetail }) {
         close()
       }}>
       {action==='send' ? <>
+        {!customerInvitationsEnabled && <InvitationReadiness audience="customer" />}
         <Facts items={[[ 'Customer',name ],[ 'To',customer.email ],[ 'From','Platinum Housing Solutions <'+COMMUNICATION_SENDER+'>' ]]} />
         {customer.cases.length>0 && <label className="grid gap-2">Related housing case<select name="caseId" className="admin-input">
           <option value="">No case selected</option>{customer.cases.map(item => <option key={item.id} value={item.id}>{item.reference}</option>)}
         </select></label>}
-        <div className="rounded-panel border border-line p-3 text-sm"><p className="font-semibold">Email preview</p>
+        {customer.cases.length>0 && <p className="text-sm text-muted">Select a case to help the customer resume it after activation. If that case has a current approved offer, the customer can continue to the offer.</p>}
+        <div className="overflow-hidden rounded-panel border border-line text-sm">
+          <p className="border-b-4 border-gold bg-deep-navy p-3 font-semibold text-white">Platinum Housing Solutions</p>
+          <div className="p-3"><p className="font-semibold">Email preview</p>
           <p className="mt-2">You’re invited to the Platinum Housing Solutions portal. Use the secure link to verify this email, create a password, and view your housing updates. The setup link expires in one hour.</p>
+          </div>
         </div>
         <p className="text-sm text-muted">Confirm the destination through an established contact channel. An invitation uses the saved email and contains no private screening or payment details.</p>
         <label className="flex gap-2"><input type="checkbox" name="confirmed" required />I confirmed the customer’s identity and email destination.</label>
