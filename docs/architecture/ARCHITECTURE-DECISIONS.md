@@ -1,5 +1,9 @@
 # Architecture decisions
 
+## Existing sign-in identities for customer invitations
+
+The customer invitation transaction distinguishes contact verification from explicit permission to reuse an eligible identity. The database reserves the exact Auth user and customer record, and rejects staff membership and other customer associations. A private activation proof issued to a fresh mailbox session must accompany the subsequent password session. The legacy claim RPC cannot bind a reused identity. The verified claim excludes sessions created before mailbox proof from the newly linked customer data. Browser and worker permissions, invitation rate limits, and case and offer authorization remain in force.
+
 ## Existing sign-in accounts and staff activation
 
 A Super Administrator may explicitly select an existing sign-in account in Staff Management. The reservation rejects staff grants, customer associations, matching saved customer destinations, existing business profiles and conflicting staff registrations. The Auth UUID is reserved server-side and the original role grant and invitation dispatch stay behind the established permissions and delivery gates. A fresh invitation challenge issues a private browser-tab continuation. Activation of a reused identity then requires a password change and a new password session with verified TOTP. Existing sessions created before mailbox proof do not receive operational access. The application records sender acceptance separately from mailbox receipt and activation.

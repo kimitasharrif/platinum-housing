@@ -722,7 +722,7 @@ isOneToOne: false
 "customer_invitation_manage":
 { Args: { p_customer: string; p_action?: string; p_request?: string; p_case?: string; p_confirmed?: boolean }; Returns: Json },
 "customer_portal_activate":
-{ Args: { p_accept?: boolean }; Returns: Json },
+{ Args: { p_accept?: boolean; p_proof?: string }; Returns: Json },
 "communication_settings":
 { Args: { p_test?: boolean }; Returns: Json },
 "case_messages_read":

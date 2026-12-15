@@ -82,6 +82,8 @@ Business notifications use the existing separate Resend worker. Gmail is the off
 
 If an invite email fails, check the SMTP quota, sender identity, redirects and Auth mail audit before resending. Do not share activation links or attempt to bind a conflicting existing account by email. The portal records provider acceptance separately from customer activation. Business messages remain queued or retry on temporary failure and stop after the configured bounds. Inbox delivery is confirmed in the approved inbox or by separately integrated provider delivery evidence.
 
+When the invitation panel reports an eligible existing sign-in account, confirm the customer's identity, saved email and ownership of that account through an established contact channel. Select the case when applicable, check the existing-account confirmation and send the invitation. The customer opens the newest link, proves mailbox access and sets a new password in the same browser tab before continuing to the case or offer. Conflicting staff or other customer accounts remain blocked. If email submission is uncertain, verify the outcome before resending. Use the existing revoke action to invalidate the outstanding link before sending a replacement.
+
 ## Production staff invitation rollout
 
 After controlled hosted email, activation and MFA acceptance, enable invitation delivery for the matching Vercel production build. Run these commands only after verifying the production project and flags. If a Vercel variable already exists, use `vercel env update` in place of `vercel env add`.

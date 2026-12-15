@@ -1,5 +1,5 @@
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
-type RequestInput = { customer: string; request: string; caseId?: string; confirmed: true }
+type RequestInput = { customer: string; request: string; caseId?: string; confirmed: true; reuseIdentity?: true; replacePending?: true }
 type Dependencies<T extends { request: string }> = {
   origin: string
   reserve: (token: string, input: T) => Promise<{ state: string; actor?: string }>
@@ -10,7 +10,14 @@ type Dependencies<T extends { request: string }> = {
 
 export class InvitationError extends Error {
   status: number
-  constructor(status: number) { super('Invitation request rejected'); this.status = status }
+  readonly state: string
+  readonly preserve: boolean
+  constructor(status: number, state = 'unavailable', preserve = false) {
+    super('Invitation request rejected')
+    this.status = status
+    this.state = state
+    this.preserve = preserve
+  }
 }
 
 export function createInvitationHandler(deps: Dependencies<RequestInput>) {
@@ -18,7 +25,9 @@ export function createInvitationHandler(deps: Dependencies<RequestInput>) {
     const data = input as RequestInput
     return data && typeof data.customer==='string' && uuid.test(data.customer) && typeof data.request==='string' &&
       uuid.test(data.request) && data.confirmed===true && (data.caseId===undefined || (typeof data.caseId==='string' && uuid.test(data.caseId))) &&
-      Object.keys(data).every(key => ['customer','request','caseId','confirmed'].includes(key)) ? data : null
+      (data.reuseIdentity===undefined || data.reuseIdentity===true) &&
+      (data.replacePending===undefined || data.replacePending===true) &&
+      Object.keys(data).every(key => ['customer','request','caseId','confirmed','reuseIdentity','replacePending'].includes(key)) ? data : null
   })
 }
 
@@ -68,12 +77,14 @@ export function createProtectedInvitationHandler<T extends { request: string }>(
       try {
         await deps.dispatch(data.request,reservation.actor)
         return respond(200,'provider_accepted')
-      } catch {
-        await deps.failed(data.request,reservation.actor).catch(() => undefined)
-        return respond(502,'delivery_failed')
+      } catch (error) {
+        if (!(error instanceof InvitationError && error.preserve)) {
+          await deps.failed(data.request,reservation.actor).catch(() => undefined)
+        }
+        return error instanceof InvitationError ? respond(error.status,error.state) : respond(502,'delivery_failed')
       }
     } catch (error) {
-      return respond(error instanceof InvitationError ? error.status : 503, 'unavailable')
+      return error instanceof InvitationError ? respond(error.status,error.state) : respond(503,'unavailable')
     }
   }
 }

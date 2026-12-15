@@ -98,6 +98,46 @@ test('ordinary customer invitations use the scoped direct form', async ({page}) 
   await expect(page.getByLabel(/Auth user UUID/i)).toHaveCount(0)
 })
 
+test('identity review refreshes status and preserves the selected case for explicit reuse', async ({page}) => {
+  test.skip(process.env.VITE_CUSTOMER_INVITATIONS!=='true','The direct sending gate is paused for this build')
+  const requests=[]
+  let reads=0
+  await page.route('http://127.0.0.1:54321/**',route=>{
+    const path=new URL(route.request().url()).pathname
+    if(path.endsWith('/admin_access')) return route.fulfill({json:{staff:true,aal:'aal2',permissions:['customers.manage','customers.invite']}})
+    if(path.endsWith('/get_customer')) return route.fulfill({json:{id:customer,first_name:'Sample',last_name:'Customer',
+      email:'customer@example.test',status:'provisional',preference:'email',updated_at:new Date().toISOString(),notes:[],activity:[],screenings:[],
+      cases:[{id:caseId,reference:'PHS-CAS-FIXTURE',status:'open'}]}})
+    if(path.endsWith('/customer_invitation_manage')) {
+      reads++
+      return route.fulfill({json:{account:'unlinked',emailVerified:false,state:'not_invited',history:[]}})
+    }
+    if(path.endsWith('/functions/v1/customer-invitations')) {
+      requests.push(route.request().postDataJSON())
+      if(requests.length===1) return route.fulfill({status:409,json:{state:'identity_review'}})
+      return route.fulfill({json:{state:'provider_accepted'}})
+    }
+    return route.fulfill({status:403,json:{}})
+  })
+  await page.goto('/admin/customers/'+customer)
+  await page.getByRole('button',{name:'Invite customer',exact:true}).click()
+  const dialog=page.getByRole('dialog')
+  await dialog.getByLabel('Related housing case').selectOption(caseId)
+  const confirmed=dialog.getByRole('checkbox',{name:/confirmed the customer/})
+  await confirmed.check()
+  expect((await confirmed.boundingBox()).width).toBeLessThan(24)
+  await dialog.getByRole('button',{name:'Send invitation'}).click()
+  await expect(dialog.getByRole('alert')).toContainText('An eligible sign-in account already uses this email')
+  await expect.poll(()=>reads).toBeGreaterThan(1)
+  await expect(confirmed).toBeChecked()
+  await expect(dialog.getByLabel('Related housing case')).toHaveValue(caseId)
+  await dialog.getByRole('checkbox',{name:/confirmed that the existing/}).check()
+  await dialog.getByRole('button',{name:'Send invitation'}).click()
+  await expect(dialog).toBeHidden()
+  expect(requests[1]).toMatchObject({caseId,reuseIdentity:true,confirmed:true})
+  expect(requests[0].request).not.toBe(requests[1].request)
+})
+
 test('property wizard registers and selects a landlord while retaining studio and ZIP data', async ({page}) => {
   const commands=[]
   let writes=0

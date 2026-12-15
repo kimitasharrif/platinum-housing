@@ -33,3 +33,21 @@ test('invitation returns provider acceptance without re-sending and sanitizes fa
   assert.deepEqual(await result.json(),{state:'delivery_failed'})
   assert.equal(failed,1)
 })
+
+test('identity review is actionable before dispatch and requires explicit confirmation',async()=>{
+  const handler=createInvitationHandler({...base,reserve:async item=>{
+    assert.equal(item,'fixture-session')
+    return {state:'identity_review'}
+  }})
+  const result=await handler(request())
+  assert.equal(result.status,409)
+  assert.deepEqual(await result.json(),{state:'identity_review'})
+  assert.equal((await handler(request({...input,reuseIdentity:'true'}))).status,400)
+})
+
+test('an uncertain submission is not marked failed or automatically retried',async()=>{
+  const handler=createInvitationHandler({...base,dispatch:async()=>{ throw new InvitationError(502,'submission_unknown',true) }})
+  const result=await handler(request({...input,reuseIdentity:true}))
+  assert.equal(result.status,502)
+  assert.deepEqual(await result.json(),{state:'submission_unknown'})
+})

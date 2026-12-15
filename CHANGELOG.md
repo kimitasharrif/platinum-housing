@@ -1,5 +1,10 @@
 # Changelog
 
+## Customer invitation conflict correction
+
+- Added authorized reuse of eligible existing sign-in accounts with fresh mailbox proof and password setup before portal activation.
+- Added actionable invitation failures, preserved the selected case after errors, and aligned the confirmation checkbox in the email preview.
+
 ## Staff access and integration follow-up
 
 - Added an explicit Super Administrator invitation path for eligible existing Auth identities, with a fresh email challenge, new password and verified MFA before role assignment.

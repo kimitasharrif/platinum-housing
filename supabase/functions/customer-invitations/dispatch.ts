@@ -1,6 +1,7 @@
 type Target = { email: string; user?: string; customer: string; verified: boolean }
 
 export class OfferMailOutcomeUnknown extends Error {}
+export class InvitationProviderRejected extends Error {}
 
 export async function dispatchCustomerInvitation(deps: {
   resolve: () => Promise<Target>
@@ -16,7 +17,8 @@ export async function dispatchCustomerInvitation(deps: {
   try {
     await deps.send(target,user)
     await deps.accepted()
-  } catch {
+  } catch (error) {
+    if (error instanceof InvitationProviderRejected) throw error
     // An external timeout can hide a submitted message. The automated path
     // keeps the evidence and hands ambiguity to an operator.
     throw new OfferMailOutcomeUnknown('Invitation submission could not be confirmed')

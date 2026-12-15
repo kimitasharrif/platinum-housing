@@ -221,7 +221,7 @@
   }
 
   .field-label { @apply mb-1.5 block text-sm leading-snug font-semibold text-navy; }
-  .screening-dialog :is(input, select, textarea) {
+  .screening-dialog :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
     @apply block min-h-11 w-full min-w-0 rounded-panel border border-[#8390a0] bg-white px-3 py-2.5 text-base leading-normal text-ink sm:text-sm;
   }
   .screening-dialog :is(input, select, textarea)[aria-invalid="true"] { @apply border-error; }

@@ -8,12 +8,17 @@ import { inviteToken } from '../../lib/auth-invitation'
 import { Field } from '../admin/AdminReleaseUi'
 import { PageHeading, Panel, RecordLink } from '../admin/AdminUi'
 
-type Step = 'verify' | 'password' | 'unavailable' | 'expired' | 'accepted'
+type Step = 'verify' | 'password' | 'verify_email' | 'unavailable' | 'expired' | 'accepted'
+const continuationKey = 'phs-customer-activation-continuation'
 async function activationState(accept = false) {
-  const response = await supabase?.rpc('customer_portal_activate',{ p_accept:accept })
+  const proof = accept ? sessionStorage.getItem(continuationKey) : null
+  const response = await supabase?.rpc('customer_portal_activate',{ p_accept:accept, ...(proof ? { p_proof:proof } : {}) })
   if (response?.error) throw response.error
   const data = response?.data
-  return data && typeof data==='object' && 'state' in data ? data.state : null
+  if (!data || typeof data!=='object' || !('state' in data)) return null
+  if (data.state==='pending' && 'proof' in data && typeof data.proof==='string') sessionStorage.setItem(continuationKey,data.proof)
+  if (data.state==='accepted' || data.state==='expired' || data.state==='verify_email') sessionStorage.removeItem(continuationKey)
+  return data.state
 }
 
 export function ActivatePortal() {
@@ -63,7 +68,7 @@ export function ActivatePortal() {
       const status = await activationState()
       if (status==='pending') setStep('password')
       else if (status==='accepted') setStep('accepted')
-      else if (status==='expired') setStep('expired')
+      else if (status==='expired' || status==='verify_email') setStep(status)
       else if (status==='sending') setError('The invitation is still being processed. Try again shortly.')
       else setStep('unavailable')
     } catch { setError('This invitation could not be verified. Try again or check with the housing team.') }
@@ -81,13 +86,15 @@ export function ActivatePortal() {
     try {
       const state = await activationState()
       if (state==='accepted') { setStep('accepted'); return }
-      if (state!=='pending') { setStep(state==='expired'?'expired':'unavailable'); return }
+      if (state!=='pending') { setStep(state==='expired'||state==='verify_email'?state:'unavailable'); return }
       const changed = await supabase.auth.updateUser({ password })
       const email = changed.data.user?.email
       if (changed.error || !email) { setError('This password could not be saved. Try a different, unique password.'); return }
       const signedIn = await supabase.auth.signInWithPassword({ email,password })
       if (signedIn.error) throw new Error('Password sign-in unavailable')
-      if (await activationState(true)!=='accepted') throw new Error('Activation unavailable')
+      const activated = await activationState(true)
+      if (activated==='verify_email') { setStep('verify_email'); return }
+      if (activated!=='accepted') throw new Error('Activation unavailable')
       await openPortal()
     } catch { setError('Activation could not be confirmed. Retry or contact the housing team.') }
     finally { setPending(false) }
@@ -111,6 +118,7 @@ export function ActivatePortal() {
       <p role="alert">{step==='expired' ? 'This invitation has expired or was already used.' : 'This invitation is unavailable or was revoked.'}</p>
       <p>Contact the housing team for a replacement invitation, or sign in if your account is active.</p><RecordLink to="/portal/login">Return to sign-in</RecordLink>
     </div>}
+    {step==='verify_email' && <p role="alert">Open the latest customer invitation in this browser and finish setup in the same tab. Ask the housing team for a fresh invitation if you already used the link.</p>}
     {error && <p className="mt-3 text-error" role="alert">{error}</p>}
   </Panel></div>
 }

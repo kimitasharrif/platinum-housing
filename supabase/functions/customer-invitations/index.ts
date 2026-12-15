@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0'
 import { createInvitationHandler, InvitationError } from './handler.ts'
-import { dispatchCustomerInvitation, OfferMailOutcomeUnknown } from './dispatch.ts'
+import { dispatchCustomerInvitation, InvitationProviderRejected, OfferMailOutcomeUnknown } from './dispatch.ts'
 import { createHash, timingSafeEqual } from 'node:crypto'
 
 const env = (name: string) => Deno.env.get(name)?.trim() ?? ''
@@ -20,6 +20,7 @@ if (!ready) {
   const admin = createClient(url,secret,options)
   async function worker(request: string, actor: string, action: string, user?: string) {
     const { data,error } = await admin.rpc('customer_invitation_worker',{ p_request:request,p_actor:actor,p_action:action,p_user:user })
+    if (error?.code==='42501' && error.message==='Account requires operator review') throw new InvitationError(409,'identity_conflict')
     if (error || !data) throw new Error('Invitation processing unavailable')
     return data
   }
@@ -31,6 +32,16 @@ if (!ready) {
       }
     }
     await requireCurrentOffer()
+    const reusable = automated ? null : await admin.rpc('customer_invitation_existing_target',{p_request:request,p_actor:actor})
+    if (reusable?.error) {
+      if (reusable.error.code==='42501') throw new InvitationError(409,'identity_conflict')
+      throw new Error('Invitation processing unavailable')
+    }
+    if (reusable?.data) {
+      const { user,customer } = reusable.data
+      const { error } = await admin.auth.admin.updateUserById(user,{app_metadata:{phs_customer:customer}})
+      if (error) throw new Error('Account setup unavailable')
+    }
     return dispatchCustomerInvitation({
       resolve: () => worker(request,actor,'resolve'),
       async create(target) {
@@ -45,11 +56,15 @@ if (!ready) {
       },
       async send(target,user) {
         const redirectTo = origin+'/portal/activate'
-        if (target.verified) {
+        if (target.verified || reusable?.data) {
           const { error } = await auth.auth.signInWithOtp({ email:target.email,options:{ shouldCreateUser:false,emailRedirectTo:redirectTo } })
-          if (error) throw error
+          if (error) {
+            if (error.status && error.status>=400 && error.status<500) throw new InvitationProviderRejected()
+            throw error
+          }
         } else {
           const { data,error } = await admin.auth.admin.inviteUserByEmail(target.email,{ redirectTo })
+          if (error?.status && error.status>=400 && error.status<500) throw new InvitationProviderRejected()
           if (error || data.user?.id!==user) throw new Error('Invitation email unavailable')
         }
       },
@@ -64,14 +79,22 @@ if (!ready) {
     },
     async reserve(token,input) {
       const staff = createClient(url,publicKey,{ ...options,global:{headers:{Authorization:'Bearer '+token}} })
-      const { data,error } = await staff.rpc('customer_invitation_manage',{
-        p_customer:input.customer,p_action:'reserve',p_request:input.request,p_case:input.caseId,p_confirmed:input.confirmed,
+      const { data,error } = await staff.rpc('customer_invitation_request',{
+        p_customer:input.customer,p_request:input.request,p_case:input.caseId,p_confirmed:input.confirmed,
+        p_reuse:input.reuseIdentity,p_replace:input.replacePending,
       })
       if (error) throw new InvitationError(error.code==='42501' ? 403 : error.code==='P0001' ? 429 :
-        ['22023','P0002','23505'].includes(error.code) ? 409 : 503)
+        error.code==='23505' ? 409 : 503,error.code==='23505' ? 'duplicate_request' : 'unavailable')
       return data
     },
-    dispatch,
+    async dispatch(request,actor) {
+      try { await dispatch(request,actor) }
+      catch (error) {
+        if (error instanceof OfferMailOutcomeUnknown) throw new InvitationError(502,'submission_unknown',true)
+        if (error instanceof InvitationProviderRejected) throw new InvitationError(502,'provider_rejected')
+        throw error
+      }
+    },
     async failed(request,actor) { await worker(request,actor,'failed') },
   })
   const jobSecret = env('PHS_OFFER_INVITATION_JOB_SECRET')
