@@ -13,6 +13,13 @@ Activate your staff account
 This private, single-use link expires in one hour or when revoked. Create a unique password and verify a code from your authenticator to activate the account.
 
 If you did not expect this invitation, contact Platinum Housing Solutions.
+{{ else if or (eq .RedirectTo "https://platinum-housing-solutions.vercel.app/portal/login") (eq .RedirectTo "http://localhost:5173/portal/login") (eq .RedirectTo "http://127.0.0.1:5173/portal/login") }}
+Your customer sign-in code
+
+Enter this one-time code in the Platinum Housing Solutions customer portal:
+{{ .Token }}
+
+Keep this code private. If you did not request it, you can ignore this message.
 {{ else }}
 Verify your portal invitation
 

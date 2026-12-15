@@ -296,7 +296,7 @@ function QuotePage() {
   const [busy, setBusy] = useState(false)
   const item = query.data
   const paymentOptions = useAdminQuery<{depositCents: number; totalCents: number}, 'service_offer_payment_options'>(
-    'service_offer_payment_options', { p_quote: id ?? '' }, serviceOffersEnabled && Boolean(item),
+    'service_offer_payment_options', { p_quote: id ?? '' }, (serviceOffersEnabled || expressHousingEnabled) && Boolean(item),
   )
   async function accept(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -391,7 +391,7 @@ function InvoicePage() {
   const query = useAdminQuery<Invoice, 'portal_read'>('portal_read', { p_view: 'invoice', p_id: id })
   const item = query.data
   const service = useAdminQuery<{ depositRemaining: number; checkoutState: string; booking: { state: string; reference: string } | null },'service_invoice_details'>(
-    'service_invoice_details', { p_invoice: id ?? '' }, serviceOffersEnabled && Boolean(item),
+    'service_invoice_details', { p_invoice: id ?? '' }, (serviceOffersEnabled || expressHousingEnabled) && Boolean(item),
   )
   const returnStatus = params.get('checkout')
   const production = location.origin === 'https://platinum-housing-solutions.vercel.app'

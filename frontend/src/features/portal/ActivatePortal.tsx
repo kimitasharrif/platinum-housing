@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
-import { customerInviteResumeEnabled, offerInvitationsEnabled, serviceOffersEnabled, supabase } from '../../lib/supabase'
+import { customerInviteResumeEnabled, expressHousingEnabled, offerInvitationsEnabled, serviceOffersEnabled, supabase } from '../../lib/supabase'
 import { uuidPattern } from '../admin/admin-data'
 import { inviteToken } from '../../lib/auth-invitation'
 import { Field } from '../admin/AdminReleaseUi'
@@ -34,7 +34,7 @@ export function ActivatePortal() {
         const next = await supabase.rpc('customer_activation_destination',{})
         if (!next.error && next.data && typeof next.data==='object' && !Array.isArray(next.data)) {
           const {caseId,quoteId}=next.data
-          if (serviceOffersEnabled && typeof quoteId==='string' && uuidPattern.test(quoteId)) destination='/portal/quotes/'+quoteId
+          if ((expressHousingEnabled || serviceOffersEnabled) && typeof quoteId==='string' && uuidPattern.test(quoteId)) destination='/portal/quotes/'+quoteId
           else if (typeof caseId==='string' && uuidPattern.test(caseId)) destination='/portal/cases/'+caseId
         }
       }

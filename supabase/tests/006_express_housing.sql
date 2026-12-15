@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(20);
+select plan(22);
 
 insert into auth.users(id,email,email_confirmed_at) values
  ('ef000000-0000-4000-8000-000000000001','express-operations@example.test',now()),
@@ -79,6 +79,15 @@ select public.billing_command('payment.review',current_setting('phs.express.paym
 set local request.jwt.claims='{"sub":"ef000000-0000-4000-8000-000000000002","aal":"aal1"}';
 select is(public.express_customer_summary()->>'stage','partially_paid','independently verified deposit is only partial payment');
 select is(jsonb_array_length(public.express_customer_summary()->'receipts'),1,'customer sees the verified payment receipt');
+set local request.jwt.claims='{"sub":"ef000000-0000-4000-8000-000000000004","aal":"aal2"}';
+select set_config('phs.express.balance_payment',public.billing_command('payment.record',current_setting('phs.express.invoice')::uuid,
+  jsonb_build_object('amountCents',24000,'evidenceRef','express-balance-fixture','receivedAt',now()),gen_random_uuid())->>'id',true);
+set local request.jwt.claims='{"sub":"ef000000-0000-4000-8000-000000000005","aal":"aal2"}';
+select public.billing_command('payment.review',current_setting('phs.express.balance_payment')::uuid,
+  '{"expectedStatus":"pending","decision":"verified","reason":"Fixture balance reconciliation"}',gen_random_uuid());
+set local request.jwt.claims='{"sub":"ef000000-0000-4000-8000-000000000002","aal":"aal1"}';
+select is(public.express_customer_summary()->>'stage','paid','only full verified settlement marks the service paid');
+select is(public.express_customer_summary()->>'payment_open','false','paid service offers no further checkout action');
 reset role;
 select * from finish();
 rollback;

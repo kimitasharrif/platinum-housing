@@ -107,3 +107,19 @@ test('My Account shows the authorized service balance and keeps the invoice paym
   await expect(page.getByRole('link',{name:'Proceed to Payment'})).toHaveAttribute('href',`/portal/invoices/${invoice}`)
   await expect(page.getByText(/previous checkout expired/)).toBeVisible()
 })
+
+test('accepted customer activation resumes the Express offer directly', async ({page}) => {
+  test.skip(process.env.VITE_EXPRESS_HOUSING!=='true','Express UI is disabled in this test build')
+  await fixtureSession(page)
+  await page.route(portalOrigin,route=>{
+    const path=new URL(route.request().url()).pathname
+    if(path.endsWith('/customer_portal_activate')) return route.fulfill({json:{state:'accepted'}})
+    if(path.endsWith('/customer_activation_destination')) return route.fulfill({json:{caseId:housing,quoteId:quote}})
+    if(path.endsWith('/account_workspace')) return route.fulfill({json:'customer'})
+    return route.fulfill({status:403,json:{}})
+  })
+  await page.goto('/portal/activate')
+  await page.getByRole('button',{name:'Verify invitation'}).click()
+  await page.getByRole('button',{name:'Open the portal'}).click()
+  await expect(page).toHaveURL(new RegExp(`/portal/quotes/${quote}$`))
+})
