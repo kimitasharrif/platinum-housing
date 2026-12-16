@@ -50,4 +50,6 @@ Accepted decisions reflect the current delivery directive. Proposed decisions re
 
 | ADR-023 | Implemented | PHS-FIN-001 and PHS-PAY-002. Separate Express screening approval and case-linked invitation preparation from payable quotation publication. | The authorized preparation transaction reuses the catalog quote and case records. It creates one versioned draft per case and no offer, invoice or payment. The scoped customer summary can show draft prices while the ordinary quote and acceptance endpoints require publication. Catalog publication uses the existing offer policy, customer acceptance and independent settlement controls. |
 
+| ADR-024 | Implemented | PHS-FIN-001 and PHS-PAY-002. Store customer-visible publication separately from payable activation. | Publication validates the case and saved quote pricing, records the publishing actor and exposes an owned quotation through RLS. It creates no offer, invoice or payment. Activation applies approved terms and an authorized payment method to the existing quoted amount. Accepted invoices retain the existing settlement safeguards. |
+
 For new decisions record date, owner, alternatives, security and compatibility impact, and affected tracker IDs. Link final implementation from the tracker.

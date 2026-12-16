@@ -1,5 +1,10 @@
 # Changelog
 
+## Non-payable quotation publication
+
+- Valid drafts can be published to the customer's portal with their saved service prices and discounts before payment configuration.
+- Payment activation is a separate action. It preserves the published amount and applies approved billing terms before customer acceptance.
+
 ## Express screening and quotation preparation
 
 - Screening approval now creates or reuses the case and saves a non-payable quotation before billing policy approval.

@@ -17,7 +17,9 @@ export function ExpressCustomer() {
   const item = query.data
   const balance = item?.total_cents==null ? null : Math.max(0,item.total_cents-item.verified_cents)
   const draft = item?.stage==='prepared'
-  const payment = !draft && item?.payment_open && item.availability==='available' && balance!==null && balance>0 &&
+  const publishedQuote = item?.stage==='quotation_published'
+  const quotationOnly = draft || publishedQuote
+  const payment = !quotationOnly && item?.payment_open && item.availability==='available' && balance!==null && balance>0 &&
     (item.invoice_id ? `/portal/invoices/${item.invoice_id}` : item.quote_id ? `/portal/quotes/${item.quote_id}` : null)
   const paymentState = item?.payment_status ?? (item && ['approved','awaiting_payment'].includes(item.stage) ? 'unpaid' : item?.stage ?? 'pending')
   return <><PageHeading title="My housing assistance" />
@@ -37,11 +39,12 @@ export function ExpressCustomer() {
           ['Approved housing type',item.approved_housing_type??item.services.find(service=>service.kind==='base')?.label],
           ...item.services.filter(service=>service.kind==='addon').map(service => ['Additional service',`${service.label} · ${dollars(service.cents)}`] as [string,string]),
           ['Original service fee',item.original_cents==null?(item.total_cents==null?null:dollars(item.total_cents)):dollars(item.original_cents)],
-          ['Discount',dollars(item.discount_cents??0)],[draft?'Final quoted amount':'Total payable',item.total_cents===null?null:dollars(item.total_cents)],
-          ['Amount paid',draft?null:dollars(item.verified_cents)],['Outstanding balance',draft||balance===null?null:dollars(balance)],
+          ['Discount',dollars(item.discount_cents??0)],[quotationOnly?'Final quoted amount':'Total payable',item.total_cents===null?null:dollars(item.total_cents)],
+          ['Amount paid',quotationOnly?null:dollars(item.verified_cents)],['Outstanding balance',quotationOnly||balance===null?null:dollars(balance)],
           ['Offer expiration',item.expires_at?dateTime(item.expires_at):null],
         ]} />
         {draft && <p className="mt-3 text-sm">Your service quotation is ready for review. Payment is not yet available.</p>}
+        {publishedQuote && <div className="mt-3"><RecordLink to={'/portal/quotes/'+item.quote_id}>View published quotation</RecordLink></div>}
         {item.checkout_state==='expired' && item.payment_open && <p className="mt-3 text-sm">The previous checkout expired. Your offer and payment balance are unchanged.</p>}
         {payment && <Link className="mt-4 inline-flex min-h-11 items-center rounded-panel bg-navy px-4 py-2 font-semibold text-white" to={payment}>Pay Now</Link>}
         {!payment && item.invoice_id && <div className="mt-3"><RecordLink to={'/portal/invoices/'+item.invoice_id}>View invoice</RecordLink></div>}

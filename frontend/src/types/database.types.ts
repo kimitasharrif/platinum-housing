@@ -637,6 +637,7 @@ isOneToOne: false
             property_directory: { Args: { p_filters?: Json; p_after?: string; p_property?: string }; Returns: Json }
             express_operations: { Args: { p_screening?: string; p_stage?: string; p_offset?: number }; Returns: Json }
             express_price_review: { Args: { p_screening: string }; Returns: Json }
+            publish_quotation: { Args: { p_quote: string; p_version: number; p_request: string }; Returns: Json }
             service_offer_settings: { Args: Record<string, never>; Returns: Json }
             approve_service_offer_settings: { Args: { p_policy: Json; p_enable: boolean; p_confirmed: boolean; p_expected_revision: string; p_request: string }; Returns: Json }
             express_catalog_command: { Args: { p_screening: string; p_version: number; p_request: string; p_availability: string; p_approve?: boolean; p_services?: string[]; p_token_hash?: string; p_override_reason?: string; p_discount_kind?: string; p_discount_value?: number; p_discount_reason?: string; p_revision?: string; p_revision_version?: number }; Returns: Json }

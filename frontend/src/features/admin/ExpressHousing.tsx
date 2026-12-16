@@ -45,8 +45,8 @@ export function ExpressScreeningPanel({ screening, refresh }: { screening: Revie
   const notice = location.state?.expressScreening===screening.id ? location.state.expressNotice as string : ''
   const closed = ['closed','withdrawn'].includes(screening.status)
   const locked = row?.quote_status==='accepted' || Boolean(row?.invoice_id)
-  const linked = row?.offer_kind==='property_linked' && ['accepted','published'].includes(row.quote_status??'')
-  const revising = row?.offer_kind==='catalog' && ['draft','published'].includes(row.quote_status??'')
+  const linked = row?.offer_kind==='property_linked' && ['accepted','published','quotation_published'].includes(row.quote_status??'')
+  const revising = row?.offer_kind==='catalog' && ['draft','published','quotation_published'].includes(row.quote_status??'')
   const available = decision==='available'
   const recommended = data?.services.find(service => service.kind==='base' && service.code===row?.base_code)
   const selectedBase = data?.services.find(service => service.kind==='base' && service.id===selection[0])
@@ -83,7 +83,7 @@ export function ExpressScreeningPanel({ screening, refresh }: { screening: Revie
       ]} />
       {notice && <p className="my-3 text-sm" role="status">{notice}</p>}
       {!!policyReasons.length && <div className="my-3 rounded-panel bg-cream p-3 text-sm">
-        <p className="font-semibold text-navy">Payable publication is paused. Screening approval and draft preparation are available.</p>
+        <p className="font-semibold text-navy">Payment activation is paused. Screening approval and quotation publication are available.</p>
         <ul className="list-disc space-y-1 pl-5">{policyReasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           {canManagePolicy ? <RecordLink to={serviceOfferSettingsPath}>Open service offer settings</RecordLink> :
@@ -103,10 +103,10 @@ export function ExpressScreeningPanel({ screening, refresh }: { screening: Revie
         setDecision(row.availability==='available'||row.availability==='unavailable' ? row.availability : 'pending_review')
         setDialog(true)
       }}>{revising ? 'Review quotation' : 'Review service availability'}</Button>}
-      {row.case_id && row.quote_status==='draft' && <div className="mt-3">
-        <RecordLink to={'/admin/quotes?case='+row.case_id}>Open prepared quotation</RecordLink>
+      {row.case_id && ['draft','quotation_published'].includes(row.quote_status??'') && <div className="mt-3">
+        <RecordLink to={'/admin/quotes?case='+row.case_id}>Open quotation</RecordLink>
       </div>}
-      {canInvite && row.case_id && row.quote_id && (row.quote_status==='draft' || row.payment_open) && row.invitation!=='activated' &&
+      {canInvite && row.case_id && row.quote_id && (['draft','quotation_published'].includes(row.quote_status??'') || row.payment_open) && row.invitation!=='activated' &&
         <div className="mt-3"><RecordLink to={inviteTo(row.case_id)}>Review customer invitation</RecordLink></div>}
       {row.invoice_id && <div className="mt-3"><RecordLink to="/admin/invoices">Open invoices</RecordLink></div>}
     </>}
@@ -200,7 +200,7 @@ export function ExpressScreeningPanel({ screening, refresh }: { screening: Revie
           <ul className="mt-1 list-disc space-y-1 pl-5">{approvalReasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
         </>}
         {policyReasons.length>0 && <div className="mt-2">
-          <p className="font-semibold text-navy">Payment publication is paused. Both approval actions can still prepare a draft.</p>
+          <p className="font-semibold text-navy">Payment activation is paused. Both approval actions can still prepare a draft.</p>
           <ul className="mt-1 list-disc space-y-1 pl-5">{policyReasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
           <div className="mt-2 flex flex-wrap items-center gap-3">
             {canManagePolicy ? <RecordLink to={serviceOfferSettingsPath}>Open payment configuration</RecordLink> :

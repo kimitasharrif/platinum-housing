@@ -5,18 +5,18 @@ import { Button } from '../../components/ui/Button'
 import type { Json } from '../../types/database.types'
 import { createOfferToken } from '../../lib/service-offer-link'
 import { offerApprovalReasons, serviceOfferSettingsPath } from '../../lib/express-housing'
-import { offerInvitationsEnabled, serviceDocumentsEnabled, serviceOffersEnabled, stripeAdjustmentsEnabled } from '../../lib/supabase'
+import { offerInvitationsEnabled, serviceDocumentsEnabled, stripeAdjustmentsEnabled, supabase } from '../../lib/supabase'
 import { StripeFinanceQueue } from './StripeFinanceQueue'
 import { ServiceDocumentButton } from '../portal/ServiceDocumentButton'
 import { useAdminAuth } from './admin-auth-context'
-import { approveServiceOffer, runReleaseCommand, useAdminQuery, useReleasePage, uuidPattern } from './admin-data'
+import { AdminDataError, approveServiceOffer, runReleaseCommand, useAdminQuery, useReleasePage, uuidPattern } from './admin-data'
 import type { Page } from './admin-data'
 import { dateTime, dollars, formText, usdCents } from './admin-format'
 import { Field, ReleasePager } from './AdminReleaseUi'
 import { Badge, CommandDialog, DataTable, LoadState, PageHeading, Panel, RecordLink } from './AdminUi'
 
 type Quote = { id: string; case_id: string; case_reference: string; opportunity: string; status: string; version: number; total_cents: number; expires_at: string | null; eligible: boolean
-  offer_kind?: 'catalog' | 'property_linked'; approval_blockers?: string[] }
+  offer_kind?: 'catalog' | 'property_linked'; publication_eligible: boolean; approval_blockers?: string[] }
 type Invoice = { id: string; case_id: string; invoice_number: string; status: string; total_cents: number; verified_cents: number; issued_at: string; manual_method: string }
 type Payment = { id: string; invoice_id: string; invoice_number: string; evidence_ref: string; amount_cents: number; received_at: string; status: string; recorded_by_you: boolean }
 type Service = { id: string; code: string; label: string; kind: string; unit_cents: number; active: boolean; updated_at: string }
@@ -63,6 +63,7 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
   const page = useReleasePage()
   const [edit, setEdit] = useState<Edit | null>(null)
   const [offerLink, setOfferLink] = useState('')
+  const [publishedQuote, setPublishedQuote] = useState<string | null>(null)
   const id = kind === 'payments' ? linkedInvoice : linkedCase
   const query = useAdminQuery<Page<Quote | Invoice | Payment | Service>, 'billing_list'>('billing_list', {
     p_kind: kind, p_id: uuidPattern.test(id) ? id : undefined, p_after: page.after,
@@ -80,20 +81,35 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
       content: <QuoteServices services={services} />,
     })
   }
+  function publish(row: Quote) {
+    setPublishedQuote(null)
+    setEdit({
+      title: 'Publish Quotation', action: 'quotation.publish', id: row.id, payload: () => ({}),
+      run: async (_action, _id, _payload, key) => {
+        if (!supabase) throw new AdminDataError('Quotation publication is unavailable.')
+        const {error}=await supabase.rpc('publish_quotation',{p_quote:row.id,p_version:row.version,p_request:key})
+        if (error?.code==='40001') throw new AdminDataError('This quotation changed. Close the form and refresh before publishing.')
+        if (error?.code==='42501') throw new AdminDataError('Quotation permission and staff MFA are required.',true)
+        if (error) throw new AdminDataError('Publication requires a valid draft on an open customer case.')
+        return {id:row.id}
+      },
+      content: <p className="text-sm">Publish case {row.case_reference} to the customer portal using its saved pricing. Payment stays unavailable until it is activated separately.</p>,
+    })
+  }
   function approve(row: Quote) {
     const token = createOfferToken()
     const catalogOffer = row.offer_kind === 'catalog'
     setOfferLink('')
     setEdit({
-      title: catalogOffer ? 'Publish payable offer' : 'Approve housing assistance application', action: 'offer.approve', id: row.id,
+      title: 'Activate payments', action: 'offer.approve', id: row.id,
       payload: form => ({ invite: form.has('invite') }),
       run: (_action, _id, payload, key) => approveServiceOffer(row.id, row.version, token, key,
         Boolean(payload && typeof payload === 'object' && !Array.isArray(payload) && payload.invite === true)),
       content: <>
         <p className="text-sm">Case {row.case_reference} · {row.opportunity}</p>
-        <p className="text-sm">Approval reserves the current service fees and terms for the configured offer period. The landlord makes the rental decision.</p>
+        <p className="text-sm">Apply the approved billing terms to the published amount. The customer must accept the terms before paying.</p>
         <label className="flex gap-2 text-sm"><input type="checkbox" required />{catalogOffer
-          ? 'I confirm the customer and agreed service charges for publication.'
+          ? 'I confirm the customer and agreed service charges for payment activation.'
           : 'I confirmed the customer, opportunity and agreed service charges.'}</label>
         {!catalogOffer && offerInvitationsEnabled && access?.permissions.includes('customers.invite') && <label className="flex gap-2 text-sm">
           <input name="invite" type="checkbox" />I verified the customer’s identity and saved email through an established channel. Queue an invitation if the account still needs activation.
@@ -127,23 +143,32 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
       <p className="mb-3 text-sm">Copy the link and share it through the approved customer channel. The customer must sign in with their verified account.</p>
       <input aria-label="Customer offer link" className="admin-input w-full" value={offerLink} readOnly onFocus={event => event.currentTarget.select()} />
     </Panel></div>}
-    {kind === 'quotes' && location.state?.expressPrepared && <p role="status" className="mb-4 rounded-panel bg-cream p-3 text-sm">Screening approved and non-payable quotation prepared. Publish here when payment configuration is ready.</p>}
+    {kind === 'quotes' && publishedQuote && <p role="status" className="mb-4 rounded-panel bg-cream p-3 text-sm">
+      Quotation published to the customer portal. You can activate payment separately.
+    </p>}
+    {kind === 'quotes' && !publishedQuote && location.state?.expressPrepared && <p role="status" className="mb-4 rounded-panel bg-cream p-3 text-sm">Screening approved and non-payable quotation prepared. Publish it here for the customer to review.</p>}
     {kind === 'quotes' && !uuidPattern.test(linkedCase) && <p className="mb-4 text-sm">Prepare catalog quotations from Express. For property-linked quotations, start from <RecordLink to="/admin/matches">a verified housing match</RecordLink>.</p>}
     <LoadState busy={query.busy} error={query.error} retry={query.reload} />
     {query.data && <Panel>
       {kind === 'quotes' && <DataTable items={rows as Quote[]} identify={(row) => row.id} empty="No quotations found." columns={[
         { label: 'Case', cell: (row) => <RecordLink to={'/admin/cases/' + row.case_id}>{row.case_reference}</RecordLink> },
         { label: 'Opportunity', cell: (row) => row.opportunity },
-        { label: 'Status', cell: (row) => <Badge status={row.status} /> },
+        { label: 'Status', cell: (row) => row.status==='published' ? <span className="text-sm font-semibold text-navy">Payments active</span> : <Badge status={row.status} /> },
         { label: 'Total', cell: (row) => row.status === 'draft' && row.offer_kind!=='catalog' ? 'Set on publication' : dollars(row.total_cents) },
         { label: 'Expires', cell: (row) => row.expires_at ? dateTime(row.expires_at) : '—' },
         { label: 'Actions', cell: (row) => {
-          if (row.status === 'draft' && row.offer_kind === 'catalog') {
+          if (row.status === 'draft') {
+            return <div className="grid gap-2 text-sm">
+              {!row.publication_eligible && <p>Publication needs an open customer case, an eligible service and a valid draft.</p>}
+              <Button variant="text" disabled={!row.publication_eligible} onClick={() => publish(row)}>Publish Quotation</Button>
+            </div>
+          }
+          if (row.status === 'quotation_published') {
             const blocked = !row.eligible || (row.approval_blockers?.length??0)>0
             return <div className="grid gap-2 text-sm">
               {blocked && <div>
-                <p className="font-semibold">Payment Pending Configuration</p>
-                {!row.eligible && <p>Confirm service availability and case access in Express.</p>}
+                <p className="font-semibold">Payment activation is pending</p>
+                {!row.eligible && <p>The case or service is currently ineligible for payment activation.</p>}
                 {Boolean(row.approval_blockers?.length) && <>
                   <ul className="list-disc pl-4">{offerApprovalReasons(row.approval_blockers).map(reason => <li key={reason}>{reason}</li>)}</ul>
                   {canConfigurePayment ? <RecordLink to={serviceOfferSettingsPath}>Open payment configuration</RecordLink> :
@@ -151,16 +176,17 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
                 </>}
                 <Button variant="text" onClick={query.reload}>Refresh payment readiness</Button>
               </div>}
-              <Button variant="text" disabled={blocked} onClick={() => approve(row)}>Publish payable offer</Button>
+              <Button variant="text" disabled={blocked} onClick={() => approve(row)}>Activate payments</Button>
+              <Button variant="text" onClick={() => setEdit({
+                title:'Withdraw quotation',action:'quote.supersede',id:row.id,payload:()=>({expectedVersion:row.version}),
+                content:<p className="text-sm">Withdraw this published quotation from the customer’s active service view.</p>,
+              })}>Withdraw quotation</Button>
             </div>
           }
-          return (row.status === 'published' || row.status === 'draft' && row.eligible) && <Button variant="text" onClick={() => {
-          const publish = row.status === 'draft'
-          if (publish && serviceOffersEnabled) { approve(row); return }
-          setEdit({ title: publish ? 'Publish quotation' : 'Supersede quotation', action: publish ? 'quote.publish' : 'quote.supersede',
-            id: row.id, payload: () => ({ expectedVersion: row.version }),
-            content: <p className="text-sm">{publish ? 'Publish with the current catalog prices and approved service terms.' : 'Withdraw this offer from customer acceptance.'}</p> })
-          }}>{row.status === 'draft' ? serviceOffersEnabled ? 'Approve application' : 'Publish' : 'Supersede'}</Button>
+          return row.status === 'published' && <Button variant="text" onClick={() => setEdit({
+            title:'Supersede quotation',action:'quote.supersede',id:row.id,payload:()=>({expectedVersion:row.version}),
+            content:<p className="text-sm">Withdraw this offer from customer acceptance.</p>,
+          })}>Supersede</Button>
         } },
       ]} />}
       {kind === 'invoices' && <DataTable items={rows as Invoice[]} identify={(row) => row.id} empty="No invoices found." columns={[
@@ -198,9 +224,10 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
       <ReleasePager page={page} cursor={query.data.nextCursor} />
     </Panel>}
     {edit && <CommandDialog {...edit} run={edit.run ?? runReleaseCommand} format={edit.payload} onClose={() => setEdit(null)}
-      submitLabel={edit.action === 'offer.approve' ? edit.title === 'Publish payable offer' ? edit.title : 'Approve application' : undefined}
+      submitLabel={['offer.approve','quotation.publish'].includes(edit.action) ? edit.title : undefined}
       onDone={result => {
         if (edit.action === 'offer.approve' && result) setOfferLink(new URL('/portal/offer#' + result, window.location.origin).href)
+        if (edit.action === 'quotation.publish' && result) setPublishedQuote(result)
         setEdit(null); page.reset(); query.reload()
       }}>{edit.content}</CommandDialog>}
   </>

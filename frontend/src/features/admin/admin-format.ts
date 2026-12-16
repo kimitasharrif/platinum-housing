@@ -17,6 +17,7 @@ const labels: Record<string, string> = {
   'quote.draft': 'Quotation drafted', 'quote.publish': 'Quotation published', 'quote.accepted': 'Quotation accepted',
   'payment.record': 'Payment recorded', 'payment.review': 'Payment reviewed',
   'customer.invite_prepared': 'Portal invitation prepared',
+  quotation_published: 'Published quotation', quotation_withdrawn: 'Quotation withdrawn',
   quote_published: 'Quotation available', quote_superseded: 'Quotation withdrawn', invoice_issued: 'Invoice available',
   invoice_paid: 'Payment verified', invoice_reopened: 'Invoice balance reopened', part_paid: 'Partially paid',
 }

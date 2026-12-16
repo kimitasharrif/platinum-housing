@@ -25,8 +25,9 @@ type Summary = {
   cases: { id: string; reference: string; status: string; updated_at: string }[]
   notifications: Notice[]
 }
-type Quote = { id: string; case_id: string; status: string; total_cents: number; version: number; terms_version: string
-  terms_text: string; expires_at: string; can_accept: boolean; invoice_id: string | null; items: PriceLine[] }
+type Quote = { id: string; case_id: string; status: string; total_cents: number; version: number; terms_version: string | null
+  terms_text: string | null; expires_at: string | null; can_accept: boolean; invoice_id: string | null; items: PriceLine[]
+  original_cents?: number; discount_cents?: number }
 type PriceLine = { label: string; line_cents: number }
 type Invoice = { id: string; case_id: string; number: string; status: string; total_cents: number; verified_cents: number
   payment_instructions: string | null; items: PriceLine[]
@@ -296,11 +297,11 @@ function QuotePage() {
   const [busy, setBusy] = useState(false)
   const item = query.data
   const paymentOptions = useAdminQuery<{depositCents: number; totalCents: number}, 'service_offer_payment_options'>(
-    'service_offer_payment_options', { p_quote: id ?? '' }, (serviceOffersEnabled || expressHousingEnabled) && Boolean(item),
+    'service_offer_payment_options', { p_quote: id ?? '' }, (serviceOffersEnabled || expressHousingEnabled) && item?.status==='published',
   )
   async function accept(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!supabase || !item?.can_accept || busy || !new FormData(event.currentTarget).has('terms')) return
+    if (!supabase || !item?.can_accept || !item.terms_version || busy || !new FormData(event.currentTarget).has('terms')) return
     setBusy(true); setError('')
     try {
       const { data, error } = await supabase.rpc('accept_quote', { p_quote: item.id, p_expected_version: item.version, p_terms_version: item.terms_version })
@@ -313,11 +314,14 @@ function QuotePage() {
   return <><PageHeading title={paymentOptions.data ? 'Your housing assistance offer' : 'Service quotation'} /><LoadState busy={query.busy} error={query.error} retry={query.reload} />
     {item && <Panel><div className="grid gap-4">
       <RecordLink to={'/portal/cases/' + item.case_id}>Back to housing case</RecordLink>
-      <Facts items={[[ 'Status', statusLabel(item.status) ], [ 'Total service fee', dollars(item.total_cents) ], [ 'Expires', dateTime(item.expires_at) ]]} />
+      <Facts items={[[ 'Status', statusLabel(item.status) ],
+        [ 'Original service fee', item.original_cents==null ? null : dollars(item.original_cents) ],
+        [ 'Discount', item.discount_cents ? dollars(item.discount_cents) : null ],
+        [ 'Final quoted amount', dollars(item.total_cents) ], [ 'Offer expiration', item.expires_at ? dateTime(item.expires_at) : null ]]} />
       <PriceLines items={item.items} />
       <p className="text-sm">Payment covers housing assistance services only. Rent, property deposits and reservations are separate, and rental approval is at the landlord’s discretion.</p>
       {paymentOptions.data && <section className="grid gap-3">
-        <OfferTimeRemaining expiresAt={item.expires_at} />
+        {item.expires_at && <OfferTimeRemaining expiresAt={item.expires_at} />}
         <Facts items={[
           ['Full payment', dollars(paymentOptions.data.totalCents)],
           ...(paymentOptions.data.depositCents > 0 ? [
@@ -326,7 +330,8 @@ function QuotePage() {
           ] as [string, string][] : []),
         ]} />
       </section>}
-      <section><h2 className="mb-2 font-semibold">Service terms</h2><p className="whitespace-pre-wrap">{item.terms_text}</p></section>
+      {item.status==='quotation_published' && <p role="status" className="text-sm">This quotation is ready for review. Payment is not yet available.</p>}
+      {item.terms_text && <section><h2 className="mb-2 font-semibold">Service terms</h2><p className="whitespace-pre-wrap">{item.terms_text}</p></section>}
       {item.invoice_id && <RecordLink to={'/portal/invoices/' + item.invoice_id}>View invoice</RecordLink>}
       {item.can_accept && <form className="grid gap-3" onSubmit={accept}>
         <label className="flex gap-2"><input type="checkbox" name="terms" required />I accept the displayed service terms, including any refund conditions, and the fee.</label>
