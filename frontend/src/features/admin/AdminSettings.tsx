@@ -5,6 +5,7 @@ import { useAdminQuery } from './admin-data'
 import { Badge, CommandDialog, DataTable, LoadState, PageHeading, Panel, RecordLink } from './AdminUi'
 import { dollars } from './admin-format'
 import { IntegrationSettings } from './IntegrationSettings'
+import { OfferApprovalSettings } from './OfferApprovalSettings'
 
 type Setting = { code: string; value: number; version: number }
 type CatalogItem = { id: string; code: string; label: string; kind: string; unit_cents: number; active: boolean }
@@ -33,6 +34,7 @@ export function SettingsPage() {
         ]} />
       </Panel>}
     </div>}
+    {auth.access?.permissions.includes('staff.manage') && auth.access.permissions.includes('settings.manage') && <OfferApprovalSettings />}
     <IntegrationSettings />
     {editing && <CommandDialog title={settingLabels[editing.code] ?? editing.code} id={null} action="settings.update"
       onClose={() => setEditing(null)} onDone={() => { setEditing(null); query.reload() }}

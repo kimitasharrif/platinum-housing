@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
 import { supabase } from '../../lib/supabase'
 import { createOfferToken, hashOfferToken } from '../../lib/service-offer-link'
-import { expressStages, housingTypeLabels } from '../../lib/express-housing'
+import { expressStages, housingTypeLabels, offerApprovalReasons, serviceOfferSettingsPath } from '../../lib/express-housing'
 import type { ExpressCustomerReview, ExpressProgress } from '../../lib/express-housing'
 import { useAdminAuth } from './admin-auth-context'
 import { AdminDataError, useAdminQuery } from './admin-data'
@@ -14,7 +14,7 @@ import { CommandDialog, Facts, LoadState, Panel, RecordLink } from './AdminUi'
 import { Field } from './AdminReleaseUi'
 
 type Service = { id: string; label: string; code: string; kind: 'base' | 'addon'; cents: number }
-type Detail = { row: ExpressCustomerReview | null; approvalReady: boolean; services: Service[] }
+type Detail = { row: ExpressCustomerReview | null; approvalReady: boolean; approvalBlockers?: string[]; services: Service[] }
 type ReviewScreening = Pick<ScreeningDetail, 'id' | 'version' | 'status'> & { customer: { id: string } }
 type DiscountKind = 'none' | 'fixed' | 'percent'
 type Decision = 'pending_review' | 'available' | 'unavailable'
@@ -27,13 +27,14 @@ const invitationLabel = (state: string) => ({ provider_accepted:'Accepted for de
 
 export function ExpressScreeningPanel({ screening, refresh }: { screening: ReviewScreening; refresh: () => void }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const { access } = useAdminAuth()
   const canInvite = access?.permissions.includes('customers.invite') && access.permissions.includes('customers.manage')
-  const canPublish = access?.permissions.includes('quotes.manage') && access.permissions.includes('cases.manage')
+  const canPublish = ['screening.review','cases.manage','quotes.manage'].every(permission => access?.permissions.includes(permission))
+  const canManagePolicy = access?.permissions.includes('settings.manage') && access.permissions.includes('staff.manage')
   const query = useAdminQuery<Detail,'express_price_review'>('express_price_review',{p_screening:screening.id})
   const [dialog,setDialog] = useState(false)
   const [decision,setDecision] = useState<Decision>('pending_review')
-  const [notice,setNotice] = useState('')
   const [selection,setSelection] = useState<string[]>([])
   const [discountKind,setDiscountKind] = useState<DiscountKind>('none')
   const [discountInput,setDiscountInput] = useState('')
@@ -41,6 +42,7 @@ export function ExpressScreeningPanel({ screening, refresh }: { screening: Revie
   const requestedAction = useRef<ApprovalAction>('save')
   const data = query.data
   const row = data?.row
+  const notice = location.state?.expressScreening===screening.id ? location.state.expressNotice as string : ''
   const closed = ['closed','withdrawn'].includes(screening.status)
   const locked = row?.quote_status==='accepted' || Boolean(row?.invoice_id)
   const linked = row?.offer_kind==='property_linked' && ['accepted','published'].includes(row.quote_status??'')
@@ -50,7 +52,17 @@ export function ExpressScreeningPanel({ screening, refresh }: { screening: Revie
   const selectedBase = data?.services.find(service => service.kind==='base' && service.id===selection[0])
   const selectedAddons = selection.slice(1)
   const needsReason = selectedBase && selectedBase.code!==row?.base_code
-  const canApprove = available && Boolean(data?.approvalReady && canPublish && !locked && selectedBase)
+  const policyReasons = data && !data.approvalReady ? offerApprovalReasons(data.approvalBlockers) : []
+  const approvalReasons = [
+    ...policyReasons,
+    ...(!available ? ['Set service availability to Available.'] : []),
+    ...(available && !selectedBase && !locked ? ['Select an active base service.'] : []),
+    ...(!canPublish ? ['Your staff role needs screening review, case management and quotation permissions.'] : []),
+    ...(locked ? ['The customer has accepted this offer and its price is locked.'] : []),
+    ...(query.busy ? ['Checking the current approval policy.'] : []),
+    ...(query.error ? ['Approval readiness could not be verified. Retry the status check.'] : []),
+  ]
+  const canApprove = Boolean(data?.approvalReady) && !closed && !linked && approvalReasons.length===0
   const total = data?.services.reduce((sum,service) => selection.includes(service.id) ? sum+service.cents : sum,0) ?? 0
   const discountValue = discountKind==='none' ? 0 : parseMoney(discountInput)
   const discountEstimate = !Number.isSafeInteger(discountValue) ? null : discountKind==='percent'
@@ -68,7 +80,14 @@ export function ExpressScreeningPanel({ screening, refresh }: { screening: Revie
         ['Verified amount paid',row.invoice_id ? dollars(row.verified_cents) : null],['Offer expires',row.expires_at ? dateTime(row.expires_at) : null],
       ]} />
       {notice && <p className="my-3 text-sm" role="status">{notice}</p>}
-      {!data.approvalReady && <p className="my-3 text-sm text-muted">Approval requires an enabled offer policy and approved billing terms with refund conditions.</p>}
+      {!!policyReasons.length && <div className="my-3 rounded-panel bg-cream p-3 text-sm">
+        <ul className="list-disc space-y-1 pl-5">{policyReasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          {canManagePolicy ? <RecordLink to={serviceOfferSettingsPath}>Open service offer settings</RecordLink> :
+            <span>Ask a Super Administrator to review Settings → Service offer approval.</span>}
+          <Button variant="text" onClick={query.reload}>Refresh approval status</Button>
+        </div>
+      </div>}
       {linked && <p className="my-3 text-sm">This case has a property-linked quotation. <RecordLink to="/admin/quotes">Open quotations</RecordLink></p>}
       {!closed && !linked && <Button className="mt-3" variant="navy" onClick={() => {
         const existing = data.services.find(service => service.id===row.services.find(item=>item.kind==='base')?.id)
@@ -92,7 +111,7 @@ export function ExpressScreeningPanel({ screening, refresh }: { screening: Revie
       format={form => {
         const operation = formText(form,'operation') as ApprovalAction || 'save'
         if (operation==='save') return {operation,availability:decision}
-        if (!canApprove) throw new AdminDataError('Choose Available and an active base service before approving.')
+        if (!canApprove) throw new AdminDataError(approvalReasons[0] ?? 'This case is unavailable for approval.')
         if (discountKind!=='none' && (!Number.isSafeInteger(discountValue) || discountValue<=0 || (discountKind==='percent' && discountValue>=10000))) {
           throw new AdminDataError('Enter a positive discount with up to two decimal places. Percentage discounts must be below 100%.')
         }
@@ -118,6 +137,10 @@ export function ExpressScreeningPanel({ screening, refresh }: { screening: Revie
           if (error.code==='23505') { query.reload(); throw new AdminDataError('This case has an accepted invoice or a property-linked quotation. Review it from Quotations.') }
           if (error.code==='42501') throw new AdminDataError('Your current staff session cannot perform this action.',true)
           if (error.code==='22023') throw new AdminDataError(error.message)
+          if (error.code==='23514' && approve) {
+            query.reload()
+            throw new AdminDataError('Approval was declined. Check the refreshed offer policy and the case status.')
+          }
           throw new AdminDataError('Unable to save this decision. Check the active services and approved billing and refund terms.')
         }
         requestedAction.current=fields.operation
@@ -127,13 +150,25 @@ export function ExpressScreeningPanel({ screening, refresh }: { screening: Revie
       onDone={caseId => {
         setDialog(false); query.reload(); refresh()
         if (requestedAction.current==='invite' && caseId) navigate(inviteTo(caseId))
-        else setNotice(requestedAction.current==='payment'
-          ? 'Offer approved. The customer can review and accept the terms in their portal before paying. Review their invitation if they still need access.'
-          : 'Service availability updated.')
+        else navigate(location.pathname+location.search+location.hash,{replace:true,state:{
+          expressScreening:screening.id,
+          expressNotice:requestedAction.current==='payment'
+            ? 'Offer approved. The customer can review and accept the terms in their portal before paying. Review their invitation if they still need access.'
+            : 'Service availability updated.',
+        }})
       }}>
       <Field label="Service availability"><select className="admin-input" value={decision} onChange={event => setDecision(event.target.value as Decision)}>
         <option value="pending_review">Pending</option><option value="available">Available</option><option value="unavailable">Unavailable</option>
       </select></Field>
+      {!!approvalReasons.length && <div role="status" className="rounded-panel bg-cream p-3 text-sm">
+        <p className="font-semibold text-navy">Before you can approve</p>
+        <ul className="mt-1 list-disc space-y-1 pl-5">{approvalReasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
+        {(policyReasons.length>0 || query.error) && <div className="mt-2 flex flex-wrap items-center gap-3">
+          {policyReasons.length>0 && (canManagePolicy ? <RecordLink to={serviceOfferSettingsPath}>Open service offer settings</RecordLink> :
+            <span>Ask a Super Administrator to review Settings → Service offer approval.</span>)}
+          <Button variant="text" onClick={query.reload}>Refresh approval status</Button>
+        </div>}
+      </div>}
       <Facts items={[
         ['Screening housing type',housingTypeLabels[row.housing_type??'']??'Needs confirmation'],
         ['Bedrooms',row.bedrooms],['Monthly rental budget',dollars(row.budget_cents)],

@@ -1,5 +1,10 @@
 # Changelog
 
+## Express service offer readiness
+
+- Shows specific reasons when service approval is blocked and links Super Administrators to the policy editor in Settings.
+- Adds an MFA-protected review of versioned service terms, refund conditions and manual payment instructions. The service offer switch is separate from Stripe and invitation delivery.
+
 ## Express catalog service approval
 
 - Approve a housing assistance service from Screening or Customers without selecting a property.

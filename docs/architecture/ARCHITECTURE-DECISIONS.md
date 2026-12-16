@@ -46,4 +46,6 @@ Accepted decisions reflect the current delivery directive. Proposed decisions re
 
 | ADR-021 | Implemented, catalog rollout gated | PHS-FIN-001 and PHS-PAY-002. Distinguish Express catalog offers from property-linked quotations. Catalog offers use a service availability decision and no match. | A database constraint enforces each quote type. Existing property-linked offer and rental application checks retain their match requirement. The catalog publication transaction snapshots approved refund conditions under the existing versioned billing policy. Both quote types use the existing invoice and verified ledger. |
 
+| ADR-022 | Implemented, owner policy approval required | PHS-FIN-001 and PHS-PAY-002. Approve catalog billing and refund terms under the existing Settings workspace. | The backend uses the existing Super Administrator and MFA guard, immutable billing versions, and the existing service offer policy. It records the approving actor and atomically binds the enabled offer policy to the approved version. Staff see only readiness reasons through Express. Stripe, invitation delivery and verified settlement controls remain separate. |
+
 For new decisions record date, owner, alternatives, security and compatibility impact, and affected tracker IDs. Link final implementation from the tracker.

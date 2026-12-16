@@ -19,7 +19,8 @@ async function fixtureSession(page) {
   })))
 }
 
-test('Express approval uses the preselected catalog service and opens a case-selected invitation preview without a property', async ({page}) => {
+for (const entry of ['Screening','Customers']) for (const destination of ['Payment','Invitation']) {
+test(`Express approval from ${entry} publishes for ${destination} without a property`, async ({page}) => {
   test.skip(process.env.VITE_EXPRESS_HOUSING!=='true','Express UI is disabled in this test build')
   await fixtureSession(page)
   const approvals=[]
@@ -32,6 +33,7 @@ test('Express approval uses the preselected catalog service and opens a case-sel
       submitted_at:new Date().toISOString(),version:1,budget_cents:150000,customer:{id:customer,first_name:'Sample',last_name:'Customer',
         email:'customer@example.test',preference:'email'},reviews:[],activity:[]}})
     if(path.endsWith('/express_price_review')) return route.fulfill({json:{row,approvalReady:true,services:[{id:base,label:'Studio service',code:'STUDIO_1BR',kind:'base',cents:22500}]}})
+    if(path.endsWith('/express_customer_management')) return route.fulfill({json:row})
     if(path.endsWith('/property_directory')) throw new Error('Express approval must not load property inventory')
     if(path.endsWith('/express_catalog_command')) {
       approvals.push(route.request().postDataJSON())
@@ -42,10 +44,11 @@ test('Express approval uses the preselected catalog service and opens a case-sel
     if(path.endsWith('/customer_invitation_manage')) return route.fulfill({json:{account:'unlinked',state:'not_invited',history:[],emailVerified:false}})
     return route.fulfill({status:403,json:{}})
   })
-  await page.goto(`/admin/screening/${screening}`)
+  await page.goto(entry==='Screening' ? `/admin/screening/${screening}` : `/admin/customers/${customer}`)
   await page.getByRole('button',{name:'Review service availability'}).click()
   const dialog=page.getByRole('dialog')
   await expect(dialog.getByLabel('Base service')).toHaveCount(0)
+  await expect(dialog.getByText('Set service availability to Available.')).toBeVisible()
   await dialog.getByLabel('Service availability').selectOption('available')
   await expect(dialog.getByLabel('Base service')).toHaveValue(base)
   await expect(dialog.getByText('$225.00',{exact:true}).first()).toBeVisible()
@@ -57,13 +60,72 @@ test('Express approval uses the preselected catalog service and opens a case-sel
   await dialog.getByLabel('Discount amount in USD').fill('25.00')
   await dialog.getByLabel('Discount reason').fill('Fixture discount')
   await expect(dialog.getByText('$200.00',{exact:true})).toBeVisible()
-  await dialog.getByRole('button',{name:'Approve & Invite Customer'}).click()
-  await expect(page).toHaveURL(new RegExp(`inviteCase=${housing}`))
-  await expect(dialog.getByLabel('Related housing case')).toHaveValue(housing)
+  if (destination==='Invitation') {
+    await dialog.getByRole('button',{name:'Approve & Invite Customer'}).click()
+    await expect(page).toHaveURL(new RegExp(`inviteCase=${housing}`))
+    await expect(dialog.getByLabel('Related housing case')).toHaveValue(housing)
+    if (process.env.VITE_CUSTOMER_INVITATIONS!=='true') await expect(dialog.getByRole('button',{name:'Send invitation'})).toBeDisabled()
+  } else {
+    await dialog.getByRole('button',{name:'Approve & Proceed to Payment'}).click()
+    await expect(page.getByText(/Offer approved. The customer can review/)).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
   expect(approvals[0]).toMatchObject({p_screening:screening,p_availability:'available',p_approve:true,p_services:[base],
     p_discount_kind:'fixed',p_discount_value:2500,p_discount_reason:'Fixture discount'})
   expect(approvals[0]).not.toHaveProperty('p_property')
   expect(approvals[0]).not.toHaveProperty('amount')
+})
+}
+
+test('a blocked Express offer links the supervisor to billing policy approval while Stripe stays off', async ({page}) => {
+  test.skip(process.env.VITE_EXPRESS_HOUSING!=='true','Express UI is disabled in this test build')
+  await fixtureSession(page)
+  const blockers=['offer_policy_disabled','billing_policy_missing','refund_terms_missing']
+  const writes=[]
+  await page.route(portalOrigin,route=>{
+    const path=new URL(route.request().url()).pathname
+    if(path.endsWith('/admin_access')) return route.fulfill({json:{staff:true,aal:'aal2',permissions:[
+      'screening.read','screening.review','cases.manage','quotes.manage','settings.manage','staff.manage','customers.manage','customers.invite']}})
+    if(path.endsWith('/get_screening')) return route.fulfill({json:{id:screening,reference:'PHS-SCR-FIXTURE',status:'submitted',
+      submitted_at:new Date().toISOString(),version:1,budget_cents:150000,customer:{id:customer,first_name:'Sample',last_name:'Customer'},
+      reviews:[],activity:[]}})
+    if(path.endsWith('/express_price_review')) return route.fulfill({json:{row,approvalReady:false,approvalBlockers:blockers,
+      services:[{id:base,label:'Studio service',code:'STUDIO_1BR',kind:'base',cents:22500}]}})
+    if(path.endsWith('/read_admin_settings')) return route.fulfill({json:{settings:[],catalog:[]}})
+    if(path.endsWith('/service_offer_settings')) return route.fulfill({json:{revision:'fixture-revision',enabled:writes.length>0,
+      termsVersion:writes[0]?.p_policy.termsVersion??null,billing:writes[0]?.p_policy??null,blockers:writes.length?[]:blockers,
+      validityHours:72,depositKind:'none',depositValue:0,liveCheckoutEnabled:false}})
+    if(path.endsWith('/approve_service_offer_settings')) {
+      writes.push(route.request().postDataJSON())
+      return route.fulfill({json:{enabled:true,termsVersion:'fixture-v1'}})
+    }
+    return route.fulfill({status:403,json:{}})
+  })
+  await page.goto(`/admin/screening/${screening}`)
+  await page.getByRole('button',{name:'Review service availability'}).click()
+  const dialog=page.getByRole('dialog')
+  await dialog.getByLabel('Service availability').selectOption('available')
+  await expect(dialog.getByLabel('Base service')).toHaveValue(base)
+  await expect(dialog.getByRole('button',{name:'Approve & Proceed to Payment'})).toBeDisabled()
+  await expect(dialog.getByRole('button',{name:'Approve & Invite Customer'})).toBeDisabled()
+  await expect(dialog.getByText('Service offer approval is switched off.')).toBeVisible()
+  await expect(dialog.getByText('The billing policy needs approved refund conditions.')).toBeVisible()
+  await dialog.getByRole('link',{name:'Open service offer settings'}).click()
+  await expect(page).toHaveURL(/\/admin\/settings#service-offer-policy$/)
+  await page.getByRole('button',{name:'Review terms and enable offers'}).click()
+  await dialog.getByLabel('Terms version').fill('fixture-v1')
+  await dialog.getByLabel('Service terms',{exact:true}).fill('Fixture service terms')
+  await dialog.getByLabel('Refund conditions',{exact:true}).fill('Fixture refund conditions')
+  await dialog.getByLabel('Manual payment method code').fill('manual_transfer')
+  await dialog.getByLabel('Manual payment instructions',{exact:true}).fill('Fixture payment instructions')
+  await dialog.getByLabel('Enable service offer approval using this version.').check()
+  await dialog.getByLabel('I approve these service terms, refund conditions and manual payment instructions for customer offers.').check()
+  await dialog.getByRole('button',{name:'Approve and save policy'}).click()
+  const policy=page.getByRole('region',{name:'Service offer approval'})
+  await expect(policy.getByText('Ready',{exact:true})).toBeVisible()
+  await expect(policy.getByText('Off',{exact:true})).toBeVisible()
+  expect(writes[0]).toMatchObject({p_enable:true,p_confirmed:true,p_expected_revision:'fixture-revision',
+    p_policy:{termsVersion:'fixture-v1',refundTerms:'Fixture refund conditions'}})
 })
 
 test('the public customer OTP flow requests an existing account and handles cooldown neutrally', async ({page}) => {

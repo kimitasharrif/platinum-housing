@@ -4,6 +4,19 @@ export const expressStages: Record<string,string> = {
   partially_paid:'Partially paid', paid:'Paid', cancelled:'Cancelled', expired:'Expired',
 }
 
+export const serviceOfferSettingsPath = '/admin/settings#service-offer-policy'
+
+export function offerApprovalReasons(blockers: string[] | undefined) {
+  const messages: Record<string, string> = {
+    offer_policy_disabled: 'Service offer approval is switched off.',
+    billing_policy_missing: 'There is no approved billing policy with service terms and verified manual payment instructions.',
+    terms_version_mismatch: 'The offer policy and billing policy use different terms versions.',
+    refund_terms_missing: 'The billing policy needs approved refund conditions.',
+  }
+  return blockers?.length ? blockers.map(code => messages[code] ?? 'The service offer policy needs review.') :
+    ['The service offer policy is unavailable or needs review.']
+}
+
 export type ExpressProgress = {
   screening_id: string; reference: string; screening_status: string; case_id: string | null; quote_id: string | null
   invoice_id: string | null; availability: string; stage: string; invitation: string; payment_open: boolean
