@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
 import type { Json } from '../../types/database.types'
 import { createOfferToken } from '../../lib/service-offer-link'
+import { offerApprovalReasons, serviceOfferSettingsPath } from '../../lib/express-housing'
 import { offerInvitationsEnabled, serviceDocumentsEnabled, serviceOffersEnabled, stripeAdjustmentsEnabled } from '../../lib/supabase'
 import { StripeFinanceQueue } from './StripeFinanceQueue'
 import { ServiceDocumentButton } from '../portal/ServiceDocumentButton'
@@ -14,7 +15,8 @@ import { dateTime, dollars, formText, usdCents } from './admin-format'
 import { Field, ReleasePager } from './AdminReleaseUi'
 import { Badge, CommandDialog, DataTable, LoadState, PageHeading, Panel, RecordLink } from './AdminUi'
 
-type Quote = { id: string; case_id: string; case_reference: string; opportunity: string; status: string; version: number; total_cents: number; expires_at: string | null; eligible: boolean }
+type Quote = { id: string; case_id: string; case_reference: string; opportunity: string; status: string; version: number; total_cents: number; expires_at: string | null; eligible: boolean
+  offer_kind?: 'catalog' | 'property_linked'; approval_blockers?: string[] }
 type Invoice = { id: string; case_id: string; invoice_number: string; status: string; total_cents: number; verified_cents: number; issued_at: string; manual_method: string }
 type Payment = { id: string; invoice_id: string; invoice_number: string; evidence_ref: string; amount_cents: number; received_at: string; status: string; recorded_by_you: boolean }
 type Service = { id: string; code: string; label: string; kind: string; unit_cents: number; active: boolean; updated_at: string }
@@ -52,6 +54,7 @@ function QuoteServices({ services }: { services: Service[] }) {
 
 export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments' | 'catalog' }) {
   const { access } = useAdminAuth()
+  const location = useLocation()
   const [params] = useSearchParams()
   const linkedCase = params.get('case') ?? ''
   const linkedMatch = params.get('match') ?? ''
@@ -67,6 +70,7 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
   const catalog = useAdminQuery<Page<Service>, 'billing_list'>('billing_list', { p_kind: 'catalog', p_limit: 50 }, kind === 'quotes' && selectedMatch)
   const canRecord = access?.permissions.includes('payments.record')
   const canReview = access?.permissions.includes('payments.verify')
+  const canConfigurePayment = access?.permissions.includes('staff.manage') && access.permissions.includes('settings.manage')
   const rows = query.data?.items ?? []
   const title = { quotes: 'Quotations', invoices: 'Invoices', payments: 'Payments', catalog: 'Service catalog' }[kind]
   function draft() {
@@ -78,17 +82,20 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
   }
   function approve(row: Quote) {
     const token = createOfferToken()
+    const catalogOffer = row.offer_kind === 'catalog'
     setOfferLink('')
     setEdit({
-      title: 'Approve housing assistance application', action: 'offer.approve', id: row.id,
+      title: catalogOffer ? 'Publish payable offer' : 'Approve housing assistance application', action: 'offer.approve', id: row.id,
       payload: form => ({ invite: form.has('invite') }),
       run: (_action, _id, payload, key) => approveServiceOffer(row.id, row.version, token, key,
         Boolean(payload && typeof payload === 'object' && !Array.isArray(payload) && payload.invite === true)),
       content: <>
         <p className="text-sm">Case {row.case_reference} · {row.opportunity}</p>
         <p className="text-sm">Approval reserves the current service fees and terms for the configured offer period. The landlord makes the rental decision.</p>
-        <label className="flex gap-2 text-sm"><input type="checkbox" required />I confirmed the customer, opportunity and agreed service charges.</label>
-        {offerInvitationsEnabled && access?.permissions.includes('customers.invite') && <label className="flex gap-2 text-sm">
+        <label className="flex gap-2 text-sm"><input type="checkbox" required />{catalogOffer
+          ? 'I confirm the customer and agreed service charges for publication.'
+          : 'I confirmed the customer, opportunity and agreed service charges.'}</label>
+        {!catalogOffer && offerInvitationsEnabled && access?.permissions.includes('customers.invite') && <label className="flex gap-2 text-sm">
           <input name="invite" type="checkbox" />I verified the customer’s identity and saved email through an established channel. Queue an invitation if the account still needs activation.
         </label>}
       </>,
@@ -120,22 +127,41 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
       <p className="mb-3 text-sm">Copy the link and share it through the approved customer channel. The customer must sign in with their verified account.</p>
       <input aria-label="Customer offer link" className="admin-input w-full" value={offerLink} readOnly onFocus={event => event.currentTarget.select()} />
     </Panel></div>}
-    {kind === 'quotes' && !selectedMatch && <p className="mb-4 text-sm">Start a new quotation from a current <RecordLink to="/admin/matches">verified housing match</RecordLink>.</p>}
+    {kind === 'quotes' && location.state?.expressPrepared && <p role="status" className="mb-4 rounded-panel bg-cream p-3 text-sm">Screening approved and non-payable quotation prepared. Publish here when payment configuration is ready.</p>}
+    {kind === 'quotes' && !uuidPattern.test(linkedCase) && <p className="mb-4 text-sm">Prepare catalog quotations from Express. For property-linked quotations, start from <RecordLink to="/admin/matches">a verified housing match</RecordLink>.</p>}
     <LoadState busy={query.busy} error={query.error} retry={query.reload} />
     {query.data && <Panel>
       {kind === 'quotes' && <DataTable items={rows as Quote[]} identify={(row) => row.id} empty="No quotations found." columns={[
         { label: 'Case', cell: (row) => <RecordLink to={'/admin/cases/' + row.case_id}>{row.case_reference}</RecordLink> },
         { label: 'Opportunity', cell: (row) => row.opportunity },
         { label: 'Status', cell: (row) => <Badge status={row.status} /> },
-        { label: 'Total', cell: (row) => row.status === 'draft' ? 'Set on publication' : dollars(row.total_cents) },
+        { label: 'Total', cell: (row) => row.status === 'draft' && row.offer_kind!=='catalog' ? 'Set on publication' : dollars(row.total_cents) },
         { label: 'Expires', cell: (row) => row.expires_at ? dateTime(row.expires_at) : '—' },
-        { label: 'Actions', cell: (row) => (row.status === 'published' || row.status === 'draft' && row.eligible) && <Button variant="text" onClick={() => {
+        { label: 'Actions', cell: (row) => {
+          if (row.status === 'draft' && row.offer_kind === 'catalog') {
+            const blocked = !row.eligible || (row.approval_blockers?.length??0)>0
+            return <div className="grid gap-2 text-sm">
+              {blocked && <div>
+                <p className="font-semibold">Payment Pending Configuration</p>
+                {!row.eligible && <p>Confirm service availability and case access in Express.</p>}
+                {Boolean(row.approval_blockers?.length) && <>
+                  <ul className="list-disc pl-4">{offerApprovalReasons(row.approval_blockers).map(reason => <li key={reason}>{reason}</li>)}</ul>
+                  {canConfigurePayment ? <RecordLink to={serviceOfferSettingsPath}>Open payment configuration</RecordLink> :
+                    <p>Ask a Super Administrator to review the payment configuration.</p>}
+                </>}
+                <Button variant="text" onClick={query.reload}>Refresh payment readiness</Button>
+              </div>}
+              <Button variant="text" disabled={blocked} onClick={() => approve(row)}>Publish payable offer</Button>
+            </div>
+          }
+          return (row.status === 'published' || row.status === 'draft' && row.eligible) && <Button variant="text" onClick={() => {
           const publish = row.status === 'draft'
           if (publish && serviceOffersEnabled) { approve(row); return }
           setEdit({ title: publish ? 'Publish quotation' : 'Supersede quotation', action: publish ? 'quote.publish' : 'quote.supersede',
             id: row.id, payload: () => ({ expectedVersion: row.version }),
             content: <p className="text-sm">{publish ? 'Publish with the current catalog prices and approved service terms.' : 'Withdraw this offer from customer acceptance.'}</p> })
-        }}>{row.status === 'draft' ? serviceOffersEnabled ? 'Approve application' : 'Publish' : 'Supersede'}</Button> },
+          }}>{row.status === 'draft' ? serviceOffersEnabled ? 'Approve application' : 'Publish' : 'Supersede'}</Button>
+        } },
       ]} />}
       {kind === 'invoices' && <DataTable items={rows as Invoice[]} identify={(row) => row.id} empty="No invoices found." columns={[
         { label: 'Invoice', cell: (row) => row.invoice_number }, { label: 'Issued', cell: (row) => dateTime(row.issued_at) },
@@ -172,9 +198,9 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
       <ReleasePager page={page} cursor={query.data.nextCursor} />
     </Panel>}
     {edit && <CommandDialog {...edit} run={edit.run ?? runReleaseCommand} format={edit.payload} onClose={() => setEdit(null)}
-      submitLabel={edit.action === 'offer.approve' ? 'Approve application' : undefined}
+      submitLabel={edit.action === 'offer.approve' ? edit.title === 'Publish payable offer' ? edit.title : 'Approve application' : undefined}
       onDone={result => {
-        if (edit.action === 'offer.approve' && result) setOfferLink(new URL('/portal/offer#' + result, location.origin).href)
+        if (edit.action === 'offer.approve' && result) setOfferLink(new URL('/portal/offer#' + result, window.location.origin).href)
         setEdit(null); page.reset(); query.reload()
       }}>{edit.content}</CommandDialog>}
   </>

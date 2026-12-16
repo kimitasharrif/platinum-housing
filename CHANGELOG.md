@@ -1,5 +1,11 @@
 # Changelog
 
+## Express screening and quotation preparation
+
+- Screening approval now creates or reuses the case and saves a non-payable quotation before billing policy approval.
+- Authorized staff can open the case-linked invitation preview and review the draft in Quotations. Payable publication stays a separate action with its existing policy checks.
+- Customers can see the prepared service and quoted price while payment configuration is pending.
+
 ## Express service offer readiness
 
 - Shows specific reasons when service approval is blocked and links Super Administrators to the policy editor in Settings.

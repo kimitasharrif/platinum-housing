@@ -48,4 +48,6 @@ Accepted decisions reflect the current delivery directive. Proposed decisions re
 
 | ADR-022 | Implemented, owner policy approval required | PHS-FIN-001 and PHS-PAY-002. Approve catalog billing and refund terms under the existing Settings workspace. | The backend uses the existing Super Administrator and MFA guard, immutable billing versions, and the existing service offer policy. It records the approving actor and atomically binds the enabled offer policy to the approved version. Staff see only readiness reasons through Express. Stripe, invitation delivery and verified settlement controls remain separate. |
 
+| ADR-023 | Implemented | PHS-FIN-001 and PHS-PAY-002. Separate Express screening approval and case-linked invitation preparation from payable quotation publication. | The authorized preparation transaction reuses the catalog quote and case records. It creates one versioned draft per case and no offer, invoice or payment. The scoped customer summary can show draft prices while the ordinary quote and acceptance endpoints require publication. Catalog publication uses the existing offer policy, customer acceptance and independent settlement controls. |
+
 For new decisions record date, owner, alternatives, security and compatibility impact, and affected tracker IDs. Link final implementation from the tracker.

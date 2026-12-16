@@ -1,6 +1,6 @@
 export const expressStages: Record<string,string> = {
   pending_review:'Pending review', awaiting_availability:'Awaiting availability confirmation', available:'Available',
-  unavailable:'Unavailable', approved:'Approved', awaiting_payment:'Awaiting payment',
+  unavailable:'Unavailable', prepared:'Quotation prepared', approved:'Approved', awaiting_payment:'Awaiting payment',
   partially_paid:'Partially paid', paid:'Paid', cancelled:'Cancelled', expired:'Expired',
 }
 
@@ -28,10 +28,11 @@ export const housingTypeLabels: Record<string,string> = {
 }
 
 export const paymentStates: Record<string,string> = {
-  pending:'Pending', unpaid:'Unpaid', partially_paid:'Partially Paid', paid:'Paid', cancelled:'Cancelled', expired:'Expired',
+  pending:'Pending', pending_configuration:'Payment Pending Configuration', unpaid:'Unpaid', partially_paid:'Partially Paid', paid:'Paid', cancelled:'Cancelled', expired:'Expired',
 }
 
 export function reviewPaymentLabel(stage?: string) {
+  if (stage==='prepared') return paymentStates.pending_configuration
   if (stage==='approved' || stage==='awaiting_payment') return paymentStates.unpaid
   return paymentStates[stage??'pending']??paymentStates.pending
 }
