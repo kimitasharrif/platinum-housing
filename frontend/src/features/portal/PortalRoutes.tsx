@@ -397,8 +397,9 @@ function InvoicePage() {
   const [params] = useSearchParams()
   const query = useAdminQuery<Invoice, 'portal_read'>('portal_read', { p_view: 'invoice', p_id: id })
   const item = query.data
-  const service = useAdminQuery<{ depositRemaining: number; checkoutState: string; paymentOpen?: boolean; booking: { state: string; reference: string } | null },'service_invoice_details'>(
-    'service_invoice_details', { p_invoice: id ?? '' }, (serviceOffersEnabled || expressHousingEnabled) && Boolean(item),
+  const service = useAdminQuery<{ depositRemaining: number; checkoutState: string; paymentOpen?: boolean;
+    stripeLiveReady?: boolean; stripeSandboxReady?: boolean; booking: { state: string; reference: string } | null },'service_invoice_details'>(
+    'service_invoice_details', { p_invoice: id ?? '' }, Boolean(item),
   )
   const returnStatus = params.get('checkout')
   const production = location.origin === 'https://platinum-housing-solutions.vercel.app'
@@ -408,8 +409,16 @@ function InvoicePage() {
   const [paymentReported,setPaymentReported] = useState(false)
   const [starting, setStarting] = useState(false)
   const startLock = useRef(false)
+  const balance = Math.max(0,(item?.total_cents??0)-(item?.verified_cents??0))
+  const stripeReady = production ? service.data?.stripeLiveReady : service.data?.stripeSandboxReady
+  const onlineUnavailable = !checkoutFunction ? 'Online payments are currently unavailable.' :
+    service.busy ? 'Checking online payment availability…' :
+    !stripeReady ? 'Online payments are unavailable for this invoice. Check again later.' :
+    !service.data?.paymentOpen ? 'This invoice is currently unavailable for online payment.' :
+    balance<50 ? 'The remaining balance is below the online payment minimum.' : ''
+  const processing = service.data?.checkoutState==='pending' || service.data?.checkoutState==='exception'
   async function pay(kind: 'deposit' | 'balance') {
-    if (!supabase || !id || !checkoutFunction || service.data?.paymentOpen===false || startLock.current) return
+    if (!supabase || !id || !checkoutFunction || onlineUnavailable || processing || startLock.current) return
     startLock.current = true
     setStarting(true); setCheckoutError('')
     try {
@@ -434,42 +443,45 @@ function InvoicePage() {
           {id && serviceDocumentsEnabled && ['booked','fully_paid'].includes(service.data.booking.state) &&
             <div className="mt-3"><ServiceDocumentButton invoice={id} /></div>}
         </div>}
-        {checkoutFunction && service.data && <div className="mb-4 grid gap-3">
-          {returnStatus === 'returned' && <p role="status">{service.data.checkoutState === 'paid'
+        {(balance>0 || returnStatus) && <section className="mb-4 grid gap-3 rounded-panel border border-line bg-cream p-4" aria-label="Online payment">
+          <h2 className="font-semibold text-navy">Online payment</h2>
+          {returnStatus === 'returned' && <p role="status">{service.data?.checkoutState === 'paid'
             ? 'The latest checkout payment is verified.' : 'We are checking the status of your payment.'}</p>}
           {returnStatus === 'cancelled' && <p role="status">You left checkout. Check the payment status before trying again.</p>}
-          {service.data.checkoutState === 'exception' && <p role="status">A payment needs review by the housing team.</p>}
-          {item.status !== 'paid' && service.data.paymentOpen!==false && !['pending','exception'].includes(service.data.checkoutState) && <div className="flex flex-wrap gap-2">
-            {service.data.depositRemaining >= 50 && <Button variant="outline" disabled={starting}
-              onClick={() => void pay('deposit')}>Pay deposit {dollars(service.data.depositRemaining)}</Button>}
+          {service.data?.checkoutState === 'exception' && <p role="status">A payment needs review by the housing team.</p>}
+          {service.data?.checkoutState === 'pending' && <p role="status">A payment is awaiting confirmation.</p>}
+          {balance>0 && onlineUnavailable && <p role="status" className="text-sm">{onlineUnavailable}</p>}
+          {balance>0 && !onlineUnavailable && !processing && service.data && <div className="flex flex-wrap gap-2">
             <Button variant="navy" disabled={starting}
-              onClick={() => void pay('balance')}>Pay balance {dollars(item.total_cents - item.verified_cents)}</Button>
+              onClick={() => void pay('balance')}>{starting?'Opening Stripe Checkout…':`Pay ${dollars(balance)} Now`}</Button>
+            {service.data.depositRemaining >= 50 && service.data.depositRemaining<balance && <Button variant="outline" disabled={starting}
+              onClick={() => void pay('deposit')}>Pay deposit {dollars(service.data.depositRemaining)}</Button>}
           </div>}
-          {(returnStatus || checkoutError || service.data.checkoutState === 'pending') && <div>
+          {(returnStatus || checkoutError || processing || (checkoutFunction && onlineUnavailable && !service.busy)) && <div>
             <Button variant="text" onClick={() => { query.reload(); service.reload() }}>Refresh payment status</Button>
           </div>}
           {checkoutError && <p role="alert" className="text-error">{checkoutError}</p>}
-        </div>}
+        </section>}
         <PriceLines items={item.items} />
         {rentalApplicationsEnabled && <div className="mt-4"><InvoicePdfButton invoice={item} /></div>}
-        {item.payment_instructions && <section className="mt-4"><h2 className="font-semibold">Payment instructions</h2>
-          {item.manual_method && <p className="mt-1 text-sm">{manualPaymentMethodLabel(item.manual_method)}</p>}
-          <p className="whitespace-pre-wrap">{item.payment_instructions}</p>
-        </section>}
-        {!item.payment_instructions && item.status !== 'paid' && <p className="mt-4">Contact the housing team before making a payment.</p>}
         {rentalApplicationsEnabled && item.status === 'paid' && <div className="mt-4"><RecordLink to={'/portal/applications/' + item.id}>Check rental application eligibility</RecordLink></div>}
       </Panel>
       {paymentReported && <p role="status" className="rounded-panel bg-cream p-3 text-sm">Payment reported. The balance changes after independent review.</p>}
-      {item.manual_method && item.verified_cents<item.total_cents && <Panel title="Report a manual payment">
+      {item.manual_method && item.verified_cents<item.total_cents && <Panel><details open={paymentReported}>
+        <summary className="cursor-pointer font-semibold text-navy">Manual payment options</summary>
+        <div className="mt-3 grid gap-3">
+        {item.payment_instructions && <section><h2 className="font-semibold">{manualPaymentMethodLabel(item.manual_method)}</h2>
+          <p className="whitespace-pre-wrap">{item.payment_instructions}</p>
+        </section>}
         <ManualPaymentForm invoice={item.id}
           reportableCents={Math.max(0,item.total_cents-item.verified_cents-item.payments.reduce((sum,payment) =>
             payment.status==='pending' && payment.source==='manual' ? sum+payment.amount_cents : sum,0))}
           onSubmitted={() => { setPaymentReported(true);query.reload();service.reload() }} />
-      </Panel>}
+        </div></details></Panel>}
       <Panel title="Payments"><ul className="divide-y divide-line">{item.payments.map((payment) => <li className="flex flex-wrap justify-between gap-2 py-3" key={payment.id}>
         <span>{dollars(payment.amount_cents)} · {dateTime(payment.received_at)}{payment.reference && <span className="block break-all text-sm text-muted">Reference {payment.reference}</span>}</span>
         <Badge status={payment.status} />
-        {id && (serviceDocumentsEnabled || payment.source==='manual') && payment.status === 'verified' && <ServiceDocumentButton invoice={id} payment={payment.id} />}
+        {id && (serviceDocumentsEnabled || ['manual','stripe_live','stripe_sandbox'].includes(payment.source??'')) && payment.status === 'verified' && <ServiceDocumentButton invoice={id} payment={payment.id} />}
       </li>)}</ul>{!item.payments.length && <p>No payments recorded.</p>}</Panel>
     </div>}
   </>

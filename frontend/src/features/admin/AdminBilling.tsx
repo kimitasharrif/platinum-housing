@@ -18,7 +18,7 @@ import { Badge, CommandDialog, DataTable, LoadState, PageHeading, Panel, RecordL
 
 type Quote = { id: string; case_id: string; case_reference: string; opportunity: string; status: string; version: number; total_cents: number; expires_at: string | null; eligible: boolean
   offer_kind?: 'catalog' | 'property_linked'; publication_eligible: boolean; approval_blockers?: string[] }
-type Invoice = { id: string; case_id: string; invoice_number: string; status: string; total_cents: number; verified_cents: number; issued_at: string; manual_method: string }
+type Invoice = { id: string; case_id: string; invoice_number: string; status: string; total_cents: number; verified_cents: number; issued_at: string; manual_method: string | null }
 type Payment = { id: string; invoice_id: string; invoice_number: string; evidence_ref: string; amount_cents: number; received_at: string; status: string; recorded_by_you: boolean; source?: string }
 type Service = { id: string; code: string; label: string; kind: string; unit_cents: number; active: boolean; updated_at: string }
 type Edit = { title: string; action: string; id: string | null; content: ReactNode; payload: (form: FormData) => Json; run?: typeof runReleaseCommand }
@@ -200,7 +200,7 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
         { label: 'Actions', cell: (row) => <div className="flex flex-wrap gap-2">
           {(canRecord || canReview) && <RecordLink to={'/admin/payments?invoice=' + row.id}>Payments</RecordLink>}
           {serviceDocumentsEnabled && row.verified_cents > 0 && <ServiceDocumentButton invoice={row.id} />}
-          {canRecord && row.verified_cents < row.total_cents && <Button variant="text" onClick={() => record(row)}>Record payment</Button>}
+          {canRecord && row.manual_method && row.verified_cents < row.total_cents && <Button variant="text" onClick={() => record(row)}>Record payment</Button>}
         </div> },
       ]} />}
       {kind === 'payments' && <DataTable items={rows as Payment[]} identify={(row) => row.id} empty="No payments found." columns={[

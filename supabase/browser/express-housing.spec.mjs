@@ -138,7 +138,7 @@ test('paused publication links the supervisor to billing setup while both prepar
   await dialog.getByLabel('Authorized manual payment method').selectOption('manual_transfer')
   await dialog.getByLabel('Manual payment instructions',{exact:true}).fill('Fixture payment instructions')
   await dialog.getByLabel('Enable payment activation using this version.').check()
-  await dialog.getByLabel('I approve these service terms, refund conditions and manual payment instructions for customer offers.').check()
+  await dialog.getByLabel('I approve these service terms, refund conditions and payment settings for customer offers.').check()
   await dialog.getByRole('button',{name:'Approve and save policy'}).click()
   const policy=page.getByRole('region',{name:'Service offer approval'})
   await expect(policy.getByText('Ready',{exact:true})).toBeVisible()
@@ -210,6 +210,7 @@ test('a manual payment report carries evidence, stays pending, and exposes recei
     return route.fulfill({status:403,json:{}})
   })
   await page.goto(`/portal/invoices/${invoice}`)
+  await page.getByText('Manual payment options',{exact:true}).click()
   await expect(page.getByText('Use the approved fixture transfer instructions.')).toBeVisible()
   await page.getByLabel('Payment reference').fill('TEST-TRANSFER-25')
   await page.getByLabel('Payment amount in USD').fill('100')
@@ -228,6 +229,37 @@ test('a manual payment report carries evidence, stays pending, and exposes recei
   await page.reload()
   await expect(page.getByRole('button',{name:'Download payment receipt'})).toBeVisible()
   await expect(page.getByText('$125.00',{exact:true})).toBeVisible()
+})
+
+test('online Checkout is primary and submits the invoice identifier without an amount', async ({page}) => {
+  test.skip(process.env.VITE_STRIPE_SANDBOX!=='true','Sandbox client switch is off')
+  await fixtureSession(page)
+  let ready=false
+  const calls=[]
+  await page.route('https://checkout.stripe.com/**',route=>route.fulfill({body:'Fixture hosted Checkout'}))
+  await page.route(portalOrigin,route=>{
+    const path=new URL(route.request().url()).pathname
+    if(path.endsWith('/account_workspace')) return route.fulfill({json:'customer'})
+    if(path.endsWith('/portal_read')) return route.fulfill({json:{id:invoice,case_id:housing,number:'PHS-INV-ONLINE',
+      status:'part_paid',total_cents:22500,verified_cents:5000,manual_method:null,payment_instructions:null,items:[],payments:[]}})
+    if(path.endsWith('/service_invoice_details')) return route.fulfill({json:{paymentOpen:true,
+      stripeSandboxReady:ready,stripeLiveReady:false,checkoutState:'none',depositRemaining:0,booking:null}})
+    if(path.endsWith('/stripe-checkout')) {
+      calls.push(route.request().postDataJSON())
+      return route.fulfill({json:{url:'https://checkout.stripe.com/c/pay/fixture'}})
+    }
+    return route.fulfill({status:403,json:{}})
+  })
+  await page.goto(`/portal/invoices/${invoice}?checkout=cancelled`)
+  await expect(page.getByRole('region',{name:'Online payment'})).toBeVisible()
+  await expect(page.getByText('Online payments are unavailable for this invoice. Check again later.')).toBeVisible()
+  await expect(page.getByText(/You left checkout/)).toBeVisible()
+  await expect(page.getByText('Manual payment options',{exact:true})).toHaveCount(0)
+  ready=true
+  await page.getByRole('button',{name:'Refresh payment status'}).click()
+  await page.getByRole('button',{name:'Pay $175.00 Now',exact:true}).click()
+  await expect(page).toHaveURL('https://checkout.stripe.com/c/pay/fixture')
+  expect(calls).toEqual([{invoice,kind:'balance'}])
 })
 
 test('finance reviews the submitted evidence through the existing independent review action', async ({page}) => {

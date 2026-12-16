@@ -9,7 +9,8 @@ export const serviceOfferSettingsPath = '/admin/settings#service-offer-policy'
 export function offerApprovalReasons(blockers: string[] | undefined) {
   const messages: Record<string, string> = {
     offer_policy_disabled: 'Service offer approval is switched off.',
-    billing_policy_missing: 'There is no approved billing policy with service terms and verified manual payment instructions.',
+    billing_policy_missing: 'There is no approved billing policy with service terms.',
+    online_payment_not_ready: 'Online payments must be enabled for the approved terms version, or an authorized manual payment method must be configured.',
     terms_version_mismatch: 'The offer policy and billing policy use different terms versions.',
     refund_terms_missing: 'The billing policy needs approved refund conditions.',
   }

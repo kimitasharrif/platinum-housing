@@ -14,8 +14,8 @@ type BillingPolicy = {
   termsVersion: string
   termsText: string
   refundTerms?: string
-  manualMethod: string
-  paymentInstructions: string
+  manualMethod: string | null
+  paymentInstructions: string | null
 }
 
 type OfferSettings = {
@@ -28,11 +28,14 @@ type OfferSettings = {
   billing: BillingPolicy | null
   blockers: string[]
   liveCheckoutEnabled: boolean
+  onlineOnlySupported?: boolean
 }
+const noManualMethod = 'none'
 
 export function OfferApprovalSettings() {
   const query = useAdminQuery<OfferSettings,'service_offer_settings'>('service_offer_settings',{})
   const [editing,setEditing] = useState<OfferSettings|null>(null)
+  const [manualMethod,setManualMethod] = useState('')
   const [feedback,setFeedback] = useState('')
   const section = useRef<HTMLElement>(null)
   const {hash} = useLocation()
@@ -53,16 +56,15 @@ export function OfferApprovalSettings() {
           ['Catalog approval',policy.blockers.length ? 'Paused' : 'Ready'],
           ['Service offer switch',policy.enabled?'Enabled':'Off'],
           ['Approved billing terms version',policy.billing?.termsVersion??'Awaiting approval'],
-          ['Authorized manual payment method',policy.billing?.manualMethod?manualPaymentMethodLabel(policy.billing.manualMethod):'Required'],
-          ['Customer payment instructions',policy.billing?.paymentInstructions?'Configured':'Required'],
+          ['Authorized manual payment method',policy.billing?.manualMethod?manualPaymentMethodLabel(policy.billing.manualMethod):'None'],
           ['Offer validity',policy.validityHours+' hours'],['Payment policy',deposit],
           ['Live Stripe checkout switch',policy.liveCheckoutEnabled?'On':'Off'],
         ]} />
         {policy.blockers.length>0 && <ul className="my-3 list-disc space-y-1 pl-5 text-sm">
           {offerApprovalReasons(policy.blockers).map(reason => <li key={reason}>{reason}</li>)}
         </ul>}
-        <p className="mt-3 text-sm text-muted">Offer approval uses the approved manual payment policy. Stripe Checkout and actual invitation delivery are configured separately.</p>
-        <Button variant="navy" className="mt-3" onClick={() => {setFeedback('');setEditing(policy)}}>Review terms and enable offers</Button>
+        <p className="mt-3 text-sm text-muted">Payment activation requires approved terms and an available payment method. Stripe Checkout is configured separately.</p>
+        <Button variant="navy" className="mt-3" onClick={() => {setFeedback('');setManualMethod(policy.billing ? policy.billing.manualMethod??noManualMethod : '');setEditing(policy)}}>Review terms and enable offers</Button>
       </>}
     </Panel>
     {editing && <CommandDialog id={null} title="Review billing and refund policy" action="approve-service-offer-policy" submitLabel="Approve and save policy"
@@ -70,8 +72,8 @@ export function OfferApprovalSettings() {
       onDone={() => {setEditing(null);setFeedback('Billing and refund policy approved. The service offer switch was saved.');query.reload()}}
       format={form => ({
         policy:{ termsVersion:formText(form,'termsVersion'), termsText:formText(form,'termsText'),
-          refundTerms:formText(form,'refundTerms'), manualMethod:formText(form,'manualMethod'),
-          paymentInstructions:formText(form,'paymentInstructions') },
+          refundTerms:formText(form,'refundTerms'), manualMethod:manualMethod===noManualMethod?null:manualMethod,
+          paymentInstructions:manualMethod===noManualMethod?null:formText(form,'paymentInstructions') },
         enabled:form.has('enabled'), confirmed:form.has('confirmed'),
       })}
       run={async (_action,_id,payload,request) => {
@@ -93,8 +95,10 @@ export function OfferApprovalSettings() {
         required maxLength={64} pattern="[A-Za-z0-9._\-]{1,64}" /></Field>
       <Field label="Service terms"><textarea className="admin-input" name="termsText" rows={5} defaultValue={billing?.termsText??''} maxLength={12000} required /></Field>
       <Field label="Refund conditions"><textarea className="admin-input" name="refundTerms" rows={4} defaultValue={billing?.refundTerms??''} maxLength={12000} required /></Field>
-      <Field label="Authorized manual payment method"><select className="admin-input" name="manualMethod" defaultValue={billing?.manualMethod??''} required>
+      <Field label="Authorized manual payment method"><select className="admin-input" name="manualMethod" value={manualMethod}
+        onChange={event=>setManualMethod(event.target.value)} required>
         <option value="">Select a payment method</option>
+        {editing.onlineOnlySupported && <option value={noManualMethod}>Online payment only</option>}
         {Object.entries(manualPaymentMethods)
           .filter(([code]) => code!=='bank_transfer' || billing?.manualMethod==='bank_transfer')
           .filter(([code]) => code!=='manual_transfer' || billing?.manualMethod!=='bank_transfer')
@@ -102,13 +106,13 @@ export function OfferApprovalSettings() {
         {billing?.manualMethod && !Object.hasOwn(manualPaymentMethods,billing.manualMethod) &&
           <option value={billing.manualMethod}>{manualPaymentMethodLabel(billing.manualMethod)}</option>}
       </select></Field>
-      <Field label="Manual payment instructions"><textarea className="admin-input" name="paymentInstructions" rows={4}
-        defaultValue={billing?.paymentInstructions??''} maxLength={2000} required /></Field>
+      {manualMethod!==noManualMethod && <Field label="Manual payment instructions"><textarea className="admin-input" name="paymentInstructions" rows={4}
+        defaultValue={billing?.paymentInstructions??''} maxLength={2000} required /></Field>}
       <p className="text-sm text-muted">Finance verifies manual payments independently. Instructions must be suitable for customers to read and contain no login credentials or card details.</p>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={editing.enabled} className="mt-1" />
         Enable payment activation using this version.</label>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="confirmed" required className="mt-1" />
-        I approve these service terms, refund conditions and manual payment instructions for customer offers.</label>
+        I approve these service terms, refund conditions and payment settings for customer offers.</label>
     </CommandDialog>}
   </section>
 }

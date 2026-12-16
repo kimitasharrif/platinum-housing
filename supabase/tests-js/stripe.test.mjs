@@ -42,3 +42,39 @@ test('checkout parameters contain only reserved server values and internal routi
   })
   assert.deepEqual(await stripe('checkout/sessions', body, 'checkout-' + reservation.id), { mode: 'payment' })
 })
+
+test('Checkout returns the provider URL only after reserving and binding the server amount', async () => {
+  const { createStripeCheckout } = await import('../functions/stripe-checkout/handler.ts')
+  const invoice = 'a5000000-0000-4000-8000-000000000002'
+  const reservation = 'a5000000-0000-4000-8000-000000000001'
+  const account = 'acct_TestFixture'
+  const origin = 'https://sandbox.example.test'
+  const calls = []
+  let amount = 22500
+  const handler = createStripeCheckout({
+    account, origin, checkoutEnabled:true, livemode:false, rpcPrefix:'stripe_', sessionPattern:/^cs_test_[A-Za-z0-9]+$/,
+    verifyAccount:async () => {},
+    db:{
+      auth:{getUser:async () => ({data:{user:{id:'fixture-user',email_confirmed_at:'confirmed'}}})},
+      rpc:async (name,args) => {
+        calls.push([name,args])
+        return name.endsWith('reserve') ? {data:{id:reservation,invoice,amount:22500,expires:1800003600}} : {data:true}
+      },
+    },
+    stripe:async (_path,body,key) => {
+      assert.equal(body.get('line_items[0][price_data][unit_amount]'),'22500')
+      assert.equal(key,'checkout-'+reservation)
+      return {id:'cs_test_Fixture',url:'https://checkout.stripe.com/c/pay/fixture',livemode:false,mode:'payment',
+        currency:'usd',amount_total:amount,status:'open',payment_status:'unpaid',metadata:{invoice,reservation}}
+    },
+  })
+  const submit = () => handler(new Request(origin,{method:'POST',headers:{Origin:origin,Authorization:'Bearer fixture'},
+    body:JSON.stringify({invoice,kind:'balance'})}))
+  const available = await submit()
+  assert.equal(available.status,200)
+  assert.deepEqual(await available.json(),{url:'https://checkout.stripe.com/c/pay/fixture'})
+  assert.deepEqual(calls.map(row=>row[0]),['stripe_checkout_reserve','stripe_checkout_bind'])
+  amount = 22499
+  assert.equal((await submit()).status,409)
+  assert.deepEqual(calls.map(row=>row[0]),['stripe_checkout_reserve','stripe_checkout_bind','stripe_checkout_reserve'])
+})

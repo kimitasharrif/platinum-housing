@@ -1,5 +1,10 @@
 # Changelog
 
+## Stripe Checkout readiness
+
+- The invoice shows online payment status and the current balance. Manual payment instructions and reporting appear under a separate expandable section.
+- An approved billing policy can use Stripe without a manual method. Payment activation and customer acceptance still check that an authorized method is available.
+
 ## Manual payment reporting
 
 - Customers can report a manual payment against an accepted invoice using a payment reference and redacted evidence. The report stays pending until an independent verifier checks it.
