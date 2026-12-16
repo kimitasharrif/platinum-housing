@@ -26,10 +26,10 @@ export function ExpressCustomer() {
       <Panel title="Your request">
         <Facts items={[
           ['Screening', item.reference],['Screening status',item.screening_status==='submitted'?'Pending review':statusLabel(item.screening_status)],
-          ['Housing availability',expressStages[item.availability]],['Service status',expressStages[item.stage]],
+          ['Service availability',expressStages[item.availability]],['Service status',expressStages[item.stage]],
           ['Payment status',paymentStates[paymentState]??paymentStates.pending],
         ]} />
-        <p className="mt-3 text-sm text-muted">Availability can change. The landlord makes the final rental decision.</p>
+        <p className="mt-3 text-sm text-muted">Service availability refers to housing assistance. The landlord makes the final rental decision.</p>
       </Panel>
       {item.quote_id && <Panel title="Approved service and payment">
         <Facts items={[
@@ -44,7 +44,7 @@ export function ExpressCustomer() {
         {payment && <Link className="mt-4 inline-flex min-h-11 items-center rounded-panel bg-navy px-4 py-2 font-semibold text-white" to={payment}>Pay Now</Link>}
         {!payment && item.invoice_id && <div className="mt-3"><RecordLink to={'/portal/invoices/'+item.invoice_id}>View invoice</RecordLink></div>}
         {payment && !item.invoice_id && <p className="mt-2 text-sm text-muted">Review and accept the service terms before paying.</p>}
-        <p className="mt-3 text-sm text-muted">Service fees are separate from rent and property deposits.</p>
+        <p className="mt-3 text-sm text-muted">Payment covers housing assistance services only. Rent, property deposits and reservations are separate, and rental approval is at the landlord’s discretion.</p>
       </Panel>}
       {!!item.receipts.length && <Panel title="Verified payment receipts"><ul className="divide-y divide-line">
         {item.receipts.map(receipt => <li key={receipt.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">

@@ -1,6 +1,6 @@
 export const expressStages: Record<string,string> = {
-  pending_review:'Pending review', awaiting_availability:'Awaiting availability confirmation', available:'Housing available',
-  unavailable:'Housing unavailable', approved:'Approved', awaiting_payment:'Awaiting payment',
+  pending_review:'Pending review', awaiting_availability:'Awaiting availability confirmation', available:'Available',
+  unavailable:'Unavailable', approved:'Approved', awaiting_payment:'Awaiting payment',
   partially_paid:'Partially paid', paid:'Paid', cancelled:'Cancelled', expired:'Expired',
 }
 
@@ -32,6 +32,7 @@ export type ExpressCustomerReview = ExpressProgress & ExpressPrice & {
   city_or_area: string; region: string | null; move_timeframe: string; desired_move_on: string | null
   prior_evictions: boolean; verifiable_income: boolean; funds_status: string; notes: string | null; base_code: string | null
   quote_version: number | null; quote_status: string | null; property_id: string | null
+  offer_kind: 'catalog' | 'property_linked' | null; service_override_reason: string | null
   availability_confirmed_at: string | null; availability_checked_by: string | null
   discount_kind: 'none' | 'fixed' | 'percent' | null; discount_value: number | null; discount_reason: string | null
   discount_entered_by: string | null; discount_published_at: string | null

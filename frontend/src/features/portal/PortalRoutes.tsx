@@ -315,8 +315,8 @@ function QuotePage() {
       <RecordLink to={'/portal/cases/' + item.case_id}>Back to housing case</RecordLink>
       <Facts items={[[ 'Status', statusLabel(item.status) ], [ 'Total service fee', dollars(item.total_cents) ], [ 'Expires', dateTime(item.expires_at) ]]} />
       <PriceLines items={item.items} />
+      <p className="text-sm">Payment covers housing assistance services only. Rent, property deposits and reservations are separate, and rental approval is at the landlord’s discretion.</p>
       {paymentOptions.data && <section className="grid gap-3">
-        <p className="text-sm">This offer covers housing assistance services. The landlord makes the rental decision.</p>
         <OfferTimeRemaining expiresAt={item.expires_at} />
         <Facts items={[
           ['Full payment', dollars(paymentOptions.data.totalCents)],
@@ -329,7 +329,7 @@ function QuotePage() {
       <section><h2 className="mb-2 font-semibold">Service terms</h2><p className="whitespace-pre-wrap">{item.terms_text}</p></section>
       {item.invoice_id && <RecordLink to={'/portal/invoices/' + item.invoice_id}>View invoice</RecordLink>}
       {item.can_accept && <form className="grid gap-3" onSubmit={accept}>
-        <label className="flex gap-2"><input type="checkbox" name="terms" required />I accept the displayed service terms and fee.</label>
+        <label className="flex gap-2"><input type="checkbox" name="terms" required />I accept the displayed service terms, including any refund conditions, and the fee.</label>
         <Button variant="navy" type="submit" disabled={busy}>{busy ? 'Accepting…' : 'Accept and issue invoice'}</Button>
       </form>}
       {error && <p role="alert" className="text-error">{error}</p>}

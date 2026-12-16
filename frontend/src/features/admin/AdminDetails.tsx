@@ -89,7 +89,6 @@ export function ScreeningDetailPage() {
         <Area label="Withdrawal reason" name="reason" maxLength={300} />, (f) => ({ reason: field(f, 'reason') }))}>Withdraw</Button>}
     </PageHeading>
     {expressHousingEnabled && editable && canCreateCase && auth.access?.permissions.includes('quotes.manage') &&
-      auth.access.permissions.includes('matches.manage') && auth.access.permissions.includes('inventory.manage') &&
       <div className="mb-4"><ExpressScreeningPanel screening={row} refresh={query.reload} /></div>}
     <div className="grid gap-4 lg:grid-cols-2">
       <Panel title="Original screening answers"><Facts items={[

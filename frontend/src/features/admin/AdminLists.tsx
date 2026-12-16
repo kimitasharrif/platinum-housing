@@ -99,6 +99,9 @@ export function ScreeningListPage() {
 
 export function CustomerListPage() {
   const filters = useListFilters()
+  const auth = useAdminAuth()
+  const canApprove = ['screening.review','cases.manage','quotes.manage']
+    .every(permission => auth.access?.permissions.includes(permission))
   const query = useAdminQuery<Page<CustomerRow & { express?: ExpressCustomerReview | null }>, 'list_customers' | 'list_express_customers'>(
     expressHousingEnabled?'list_express_customers':'list_customers', {
     p_query: filters.search || undefined, p_status: filters.status || undefined, p_cursor: filters.cursor,
@@ -113,12 +116,14 @@ export function CustomerListPage() {
           {query.data.items.map(customer => {
             const review = customer.express
             return <li key={customer.id} className="p-4">
-              <dl className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-5">
+              <dl className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-6">
                 <div className="col-span-2 min-w-0 lg:col-span-1"><dt className="sr-only">Customer</dt><dd><RecordLink to={'/admin/customers/'+customer.id}>{customer.first_name} {customer.last_name}</RecordLink></dd></div>
-                <div><dt className="font-semibold">Housing type</dt><dd>{review?.approved_housing_type??housingTypeLabels[review?.housing_type??'']??'Unspecified'}</dd></div>
+                <div><dt className="font-semibold">Housing service type</dt><dd>{review?.approved_housing_type??housingTypeLabels[review?.housing_type??'']??'Unspecified'}</dd></div>
                 <div><dt className="font-semibold">Final service fee</dt><dd>{review?.total_cents==null?'—':dollars(review.total_cents)}</dd></div>
-                <div><dt className="font-semibold">Availability</dt><dd>{review ? expressStages[review.availability] : 'Pending'}</dd></div>
+                <div><dt className="font-semibold">Service availability</dt><dd>{review ? expressStages[review.availability] : 'Pending'}</dd></div>
                 <div><dt className="font-semibold">Payment</dt><dd>{reviewPaymentLabel(review?.stage)}</dd></div>
+                <div><dt className="font-semibold">Actions</dt><dd><RecordLink to={'/admin/customers/'+customer.id+(review && canApprove?'#service-approval':'')}>
+                  {review && canApprove?'Review service':'View customer'}</RecordLink></dd></div>
               </dl>
               {review && <ExpressCustomerMore review={review}/>}
             </li>

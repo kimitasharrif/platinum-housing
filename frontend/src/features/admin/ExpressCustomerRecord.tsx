@@ -24,9 +24,10 @@ export function ExpressCustomerMore({ review }: { review: ExpressCustomerReview 
         ['Final service fee',review.total_cents==null?null:dollars(review.total_cents)],
         ['Amount paid',review.quote_id?dollars(review.verified_cents):null],
         ['Outstanding balance',review.total_cents==null?null:dollars(Math.max(0,review.total_cents-review.verified_cents))],
-        ['Invitation',statusLabel(review.invitation)],['Availability',expressStages[review.availability]],
-        ['Availability confirmed',review.availability_confirmed_at?dateTime(review.availability_confirmed_at):null],
-        ['Confirmed by',review.availability_checked_by],['Offer expiration',review.expires_at?dateTime(review.expires_at):null],
+        ['Service selection reason',review.service_override_reason],['Invitation',statusLabel(review.invitation)],
+        ['Service availability',expressStages[review.availability]],
+        ['Decision recorded',review.availability_confirmed_at?dateTime(review.availability_confirmed_at):null],
+        ['Decision recorded by',review.availability_checked_by],['Offer expiration',review.expires_at?dateTime(review.expires_at):null],
       ]}/>
     </div>
   </details>
@@ -34,11 +35,11 @@ export function ExpressCustomerMore({ review }: { review: ExpressCustomerReview 
 
 export function ExpressCustomerRecord({ customer }: { customer: string }) {
   const {access} = useAdminAuth()
-  const canReview = ['screening.review','cases.manage','matches.manage','inventory.manage']
+  const canReview = ['screening.review','cases.manage','quotes.manage']
     .every(permission=>access?.permissions.includes(permission))
   const query = useAdminQuery<ExpressCustomerReview|null,'express_customer_management'>('express_customer_management',{p_customer:customer})
   const review = query.data
-  return <div className="min-w-0">
+  return <div id="service-approval" className="min-w-0 scroll-mt-24">
     {(query.busy || query.error || !review || !canReview) && <Panel title="Housing and service price">
       <LoadState busy={query.busy} error={query.error} retry={query.reload} />
       {query.data===null && <p>No scoped screening is available for this customer.</p>}

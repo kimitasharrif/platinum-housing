@@ -2,7 +2,6 @@ import { test, expect } from '@playwright/test'
 
 const screening='ea000000-0000-4000-8000-000000000011'
 const customer='ea000000-0000-4000-8000-000000000012'
-const property='ea000000-0000-4000-8000-000000000013'
 const base='ea000000-0000-4000-8000-000000000014'
 const housing='ea000000-0000-4000-8000-000000000015'
 const quote='ea000000-0000-4000-8000-000000000016'
@@ -20,21 +19,21 @@ async function fixtureSession(page) {
   })))
 }
 
-test('Express approval sends only catalog IDs and opens a case-selected invitation preview', async ({page}) => {
+test('Express approval uses the preselected catalog service and opens a case-selected invitation preview without a property', async ({page}) => {
   test.skip(process.env.VITE_EXPRESS_HOUSING!=='true','Express UI is disabled in this test build')
   await fixtureSession(page)
   const approvals=[]
   await page.route(portalOrigin,route=>{
     const path=new URL(route.request().url()).pathname
     if(path.endsWith('/admin_access')) return route.fulfill({json:{staff:true,aal:'aal2',permissions:[
-      'screening.read','screening.review','cases.manage','matches.manage','quotes.manage','inventory.manage','customers.manage','customers.invite']}})
+      'screening.read','screening.review','cases.manage','quotes.manage','customers.manage','customers.invite']}})
     if(path.endsWith('/staff_directory')) return route.fulfill({json:[]})
     if(path.endsWith('/get_screening')) return route.fulfill({json:{id:screening,reference:'PHS-SCR-FIXTURE',status:'submitted',
       submitted_at:new Date().toISOString(),version:1,budget_cents:150000,customer:{id:customer,first_name:'Sample',last_name:'Customer',
         email:'customer@example.test',preference:'email'},reviews:[],activity:[]}})
     if(path.endsWith('/express_price_review')) return route.fulfill({json:{row,approvalReady:true,services:[{id:base,label:'Studio service',code:'STUDIO_1BR',kind:'base',cents:22500}]}})
-    if(path.endsWith('/property_directory')) return route.fulfill({json:{items:[{id:property,label:'Verified rental fixture',city:'Example City',region:'DC',rent_cents:100000,eligible:true}]}})
-    if(path.endsWith('/express_price_command')) {
+    if(path.endsWith('/property_directory')) throw new Error('Express approval must not load property inventory')
+    if(path.endsWith('/express_catalog_command')) {
       approvals.push(route.request().postDataJSON())
       return route.fulfill({json:{caseId:housing,quoteId:quote,availability:'available'}})
     }
@@ -44,20 +43,26 @@ test('Express approval sends only catalog IDs and opens a case-selected invitati
     return route.fulfill({status:403,json:{}})
   })
   await page.goto(`/admin/screening/${screening}`)
-  await page.getByRole('button',{name:'Approve & Invite Customer'}).click()
+  await page.getByRole('button',{name:'Review service availability'}).click()
   const dialog=page.getByRole('dialog')
-  await dialog.getByLabel('Verified housing opportunity').selectOption(property)
-  await dialog.getByLabel('How did you confirm availability?').fill('Verified through established contact')
-  await dialog.getByRole('checkbox',{name:/confirmed current availability/}).check()
-  await expect(dialog.getByText('Studio service',{exact:true})).toBeVisible()
+  await expect(dialog.getByLabel('Base service')).toHaveCount(0)
+  await dialog.getByLabel('Service availability').selectOption('available')
+  await expect(dialog.getByLabel('Base service')).toHaveValue(base)
+  await expect(dialog.getByText('$225.00',{exact:true}).first()).toBeVisible()
+  await expect(dialog.getByLabel('Verified housing opportunity')).toHaveCount(0)
+  await expect(dialog.getByLabel('How did you confirm availability?')).toHaveCount(0)
+  await expect(dialog.getByRole('button',{name:'Save Decision'})).toBeEnabled()
+  await expect(dialog.getByRole('button',{name:'Approve & Proceed to Payment'})).toBeEnabled()
   await dialog.getByLabel('Discount',{exact:true}).selectOption('fixed')
-  await dialog.getByLabel('Discount amount in USD').fill('25.50')
+  await dialog.getByLabel('Discount amount in USD').fill('25.00')
   await dialog.getByLabel('Discount reason').fill('Fixture discount')
+  await expect(dialog.getByText('$200.00',{exact:true})).toBeVisible()
   await dialog.getByRole('button',{name:'Approve & Invite Customer'}).click()
   await expect(page).toHaveURL(new RegExp(`inviteCase=${housing}`))
   await expect(dialog.getByLabel('Related housing case')).toHaveValue(housing)
-  expect(approvals[0]).toMatchObject({p_screening:screening,p_property:property,p_services:[base],p_confirmed:true,
-    p_discount_kind:'fixed',p_discount_value:2550,p_discount_reason:'Fixture discount'})
+  expect(approvals[0]).toMatchObject({p_screening:screening,p_availability:'available',p_approve:true,p_services:[base],
+    p_discount_kind:'fixed',p_discount_value:2500,p_discount_reason:'Fixture discount'})
+  expect(approvals[0]).not.toHaveProperty('p_property')
   expect(approvals[0]).not.toHaveProperty('amount')
 })
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Express catalog service approval
+
+- Approve a housing assistance service from Screening or Customers without selecting a property.
+- Show the screening-based catalog recommendation, service override reason, discounts and estimated payable fee in one review.
+- Publish approved refund conditions with the service terms and use the existing customer invoice, payment and receipt workflow.
+
 ## Express Housing pricing
 
 - Preselects the active catalog service from the original screening and asks staff to resolve ambiguous answers.
