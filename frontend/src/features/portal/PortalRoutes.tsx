@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button'
 import { customerOtpEnabled, expressHousingEnabled, rentalApplicationsEnabled, releaseOperationsEnabled, serviceDocumentsEnabled, serviceOffersEnabled,
   stripeLiveEnabled, stripeSandboxEnabled, supabase } from '../../lib/supabase'
 import { hashOfferToken, offerTokenPattern } from '../../lib/service-offer-link'
+import { manualPaymentMethodLabel } from '../../lib/manual-payments'
 import { exchangeRecovery } from '../../lib/auth-recovery'
 import { useAdminQuery, uuidPattern } from '../admin/admin-data'
 import { Badge, Facts, LoadState, PageHeading, Panel, RecordLink } from '../admin/AdminUi'
@@ -18,6 +19,7 @@ import { CaseMessages } from './CaseMessages'
 import { ActivatePortal } from './ActivatePortal'
 import { ServiceDocumentButton } from './ServiceDocumentButton'
 import { ExpressCustomer } from './ExpressCustomer'
+import { ManualPaymentForm } from './ManualPaymentForm'
 
 type Notice = { id: string; kind: string; entity_id: string | null; created_at: string; read_at: string | null }
 type Summary = {
@@ -30,8 +32,8 @@ type Quote = { id: string; case_id: string; status: string; total_cents: number;
   original_cents?: number; discount_cents?: number }
 type PriceLine = { label: string; line_cents: number }
 type Invoice = { id: string; case_id: string; number: string; status: string; total_cents: number; verified_cents: number
-  payment_instructions: string | null; items: PriceLine[]
-  payments: { id: string; amount_cents: number; status: string; received_at: string }[] }
+  payment_instructions: string | null; manual_method?: string | null; items: PriceLine[]
+  payments: { id: string; amount_cents: number; status: string; received_at: string; source?: string; reference?: string | null }[] }
 type Case = { id: string; reference: string; status: string; next_step: string; updated_at: string
   history: { status: string; at: string }[]
   opportunities: { id: string; label: string; city: string; region: string; bedrooms: number; rent_cents: number; deposit_cents: number | null; verified_at: string }[]
@@ -403,6 +405,7 @@ function InvoicePage() {
   const checkoutFunction = production ? (stripeLiveEnabled ? 'stripe-live-checkout' : null)
     : (stripeSandboxEnabled ? 'stripe-checkout' : null)
   const [checkoutError, setCheckoutError] = useState('')
+  const [paymentReported,setPaymentReported] = useState(false)
   const [starting, setStarting] = useState(false)
   const startLock = useRef(false)
   async function pay(kind: 'deposit' | 'balance') {
@@ -449,13 +452,24 @@ function InvoicePage() {
         </div>}
         <PriceLines items={item.items} />
         {rentalApplicationsEnabled && <div className="mt-4"><InvoicePdfButton invoice={item} /></div>}
-        {item.payment_instructions && <section className="mt-4"><h2 className="font-semibold">Payment instructions</h2><p className="whitespace-pre-wrap">{item.payment_instructions}</p></section>}
+        {item.payment_instructions && <section className="mt-4"><h2 className="font-semibold">Payment instructions</h2>
+          {item.manual_method && <p className="mt-1 text-sm">{manualPaymentMethodLabel(item.manual_method)}</p>}
+          <p className="whitespace-pre-wrap">{item.payment_instructions}</p>
+        </section>}
         {!item.payment_instructions && item.status !== 'paid' && <p className="mt-4">Contact the housing team before making a payment.</p>}
         {rentalApplicationsEnabled && item.status === 'paid' && <div className="mt-4"><RecordLink to={'/portal/applications/' + item.id}>Check rental application eligibility</RecordLink></div>}
       </Panel>
+      {paymentReported && <p role="status" className="rounded-panel bg-cream p-3 text-sm">Payment reported. The balance changes after independent review.</p>}
+      {item.manual_method && item.verified_cents<item.total_cents && <Panel title="Report a manual payment">
+        <ManualPaymentForm invoice={item.id}
+          reportableCents={Math.max(0,item.total_cents-item.verified_cents-item.payments.reduce((sum,payment) =>
+            payment.status==='pending' && payment.source==='manual' ? sum+payment.amount_cents : sum,0))}
+          onSubmitted={() => { setPaymentReported(true);query.reload();service.reload() }} />
+      </Panel>}
       <Panel title="Payments"><ul className="divide-y divide-line">{item.payments.map((payment) => <li className="flex flex-wrap justify-between gap-2 py-3" key={payment.id}>
-        <span>{dollars(payment.amount_cents)} · {dateTime(payment.received_at)}</span><Badge status={payment.status} />
-        {id && serviceDocumentsEnabled && payment.status === 'verified' && <ServiceDocumentButton invoice={id} payment={payment.id} />}
+        <span>{dollars(payment.amount_cents)} · {dateTime(payment.received_at)}{payment.reference && <span className="block break-all text-sm text-muted">Reference {payment.reference}</span>}</span>
+        <Badge status={payment.status} />
+        {id && (serviceDocumentsEnabled || payment.source==='manual') && payment.status === 'verified' && <ServiceDocumentButton invoice={id} payment={payment.id} />}
       </li>)}</ul>{!item.payments.length && <p>No payments recorded.</p>}</Panel>
     </div>}
   </>

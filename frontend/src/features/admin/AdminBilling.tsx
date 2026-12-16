@@ -7,6 +7,7 @@ import { createOfferToken } from '../../lib/service-offer-link'
 import { offerApprovalReasons, serviceOfferSettingsPath } from '../../lib/express-housing'
 import { offerInvitationsEnabled, serviceDocumentsEnabled, stripeAdjustmentsEnabled, supabase } from '../../lib/supabase'
 import { StripeFinanceQueue } from './StripeFinanceQueue'
+import { ManualPaymentEvidence } from './ManualPaymentEvidence'
 import { ServiceDocumentButton } from '../portal/ServiceDocumentButton'
 import { useAdminAuth } from './admin-auth-context'
 import { AdminDataError, approveServiceOffer, runReleaseCommand, useAdminQuery, useReleasePage, uuidPattern } from './admin-data'
@@ -18,7 +19,7 @@ import { Badge, CommandDialog, DataTable, LoadState, PageHeading, Panel, RecordL
 type Quote = { id: string; case_id: string; case_reference: string; opportunity: string; status: string; version: number; total_cents: number; expires_at: string | null; eligible: boolean
   offer_kind?: 'catalog' | 'property_linked'; publication_eligible: boolean; approval_blockers?: string[] }
 type Invoice = { id: string; case_id: string; invoice_number: string; status: string; total_cents: number; verified_cents: number; issued_at: string; manual_method: string }
-type Payment = { id: string; invoice_id: string; invoice_number: string; evidence_ref: string; amount_cents: number; received_at: string; status: string; recorded_by_you: boolean }
+type Payment = { id: string; invoice_id: string; invoice_number: string; evidence_ref: string; amount_cents: number; received_at: string; status: string; recorded_by_you: boolean; source?: string }
 type Service = { id: string; code: string; label: string; kind: string; unit_cents: number; active: boolean; updated_at: string }
 type Edit = { title: string; action: string; id: string | null; content: ReactNode; payload: (form: FormData) => Json; run?: typeof runReleaseCommand }
 
@@ -131,7 +132,10 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
   function review(row: Payment, decision: string) {
     setEdit({ title: { verified: 'Verify payment', rejected: 'Reject payment', reversed: 'Reverse payment' }[decision] ?? 'Review payment',
       action: 'payment.review', id: row.id, payload: (f) => ({ decision, expectedStatus: row.status, reason: formText(f, 'reason') }),
-      content: <Field label="Review reason"><textarea name="reason" className="admin-input" maxLength={300} required /></Field>,
+      content: <>
+        {row.status==='pending' && row.source==='manual' && <ManualPaymentEvidence payment={row.id} />}
+        <Field label="Review reason"><textarea name="reason" className="admin-input" maxLength={300} required /></Field>
+      </>,
     })
   }
   return <>
@@ -207,7 +211,7 @@ export function BillingPage({ kind }: { kind: 'quotes' | 'invoices' | 'payments'
           {!row.recorded_by_you && row.status === 'pending' && <><Button variant="text" onClick={() => review(row, 'verified')}>Verify</Button>
             <Button variant="text" onClick={() => review(row, 'rejected')}>Reject</Button></>}
           {!row.recorded_by_you && row.status === 'verified' && <Button variant="text" onClick={() => review(row, 'reversed')}>Reverse</Button>}
-          {serviceDocumentsEnabled && row.status === 'verified' && <ServiceDocumentButton invoice={row.invoice_id} payment={row.id} />}
+          {(serviceDocumentsEnabled || row.source==='manual') && row.status === 'verified' && <ServiceDocumentButton invoice={row.invoice_id} payment={row.id} />}
         </div> },
       ]} />}
       {kind === 'catalog' && <DataTable items={rows as Service[]} identify={(row) => row.id} empty="No services found." columns={[

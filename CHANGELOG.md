@@ -1,5 +1,11 @@
 # Changelog
 
+## Manual payment reporting
+
+- Customers can report a manual payment against an accepted invoice using a payment reference and redacted evidence. The report stays pending until an independent verifier checks it.
+- Finance reviews supporting evidence through the existing Payments queue. Verified partial payments update the remaining balance and qualify for receipts without Stripe.
+- The existing service offer settings show the authorized manual method and where to approve service terms, refund conditions, and instructions.
+
 ## Non-payable quotation publication
 
 - Valid drafts can be published to the customer's portal with their saved service prices and discounts before payment configuration.

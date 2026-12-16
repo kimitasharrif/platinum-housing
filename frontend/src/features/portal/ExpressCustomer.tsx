@@ -9,7 +9,7 @@ import { ServiceDocumentButton } from './ServiceDocumentButton'
 
 type CustomerSummary = Omit<ExpressProgress,'invitation'> & ExpressPrice & {
   services: {label:string; kind:string; cents:number}[]
-  receipts: {id:string; cents:number; received:string}[]
+  receipts: {id:string; cents:number; received:string; source?:string}[]
 }
 
 export function ExpressCustomer() {
@@ -54,7 +54,7 @@ export function ExpressCustomer() {
       {!!item.receipts.length && <Panel title="Verified payment receipts"><ul className="divide-y divide-line">
         {item.receipts.map(receipt => <li key={receipt.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
           <span>{dollars(receipt.cents)} · {dateTime(receipt.received)}</span>
-          {serviceDocumentsEnabled && item.invoice_id && <ServiceDocumentButton invoice={item.invoice_id} payment={receipt.id} />}
+          {(serviceDocumentsEnabled || receipt.source==='manual') && item.invoice_id && <ServiceDocumentButton invoice={item.invoice_id} payment={receipt.id} />}
         </li>)}
       </ul></Panel>}
       <div className="flex flex-wrap gap-4"><RecordLink to="/portal/activity">Screening history and notifications</RecordLink>

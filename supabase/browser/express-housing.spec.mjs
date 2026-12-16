@@ -135,9 +135,9 @@ test('paused publication links the supervisor to billing setup while both prepar
   await dialog.getByLabel('Terms version').fill('fixture-v1')
   await dialog.getByLabel('Service terms',{exact:true}).fill('Fixture service terms')
   await dialog.getByLabel('Refund conditions',{exact:true}).fill('Fixture refund conditions')
-  await dialog.getByLabel('Manual payment method code').fill('manual_transfer')
+  await dialog.getByLabel('Authorized manual payment method').selectOption('manual_transfer')
   await dialog.getByLabel('Manual payment instructions',{exact:true}).fill('Fixture payment instructions')
-  await dialog.getByLabel('Enable service offer approval using this version.').check()
+  await dialog.getByLabel('Enable payment activation using this version.').check()
   await dialog.getByLabel('I approve these service terms, refund conditions and manual payment instructions for customer offers.').check()
   await dialog.getByRole('button',{name:'Approve and save policy'}).click()
   const policy=page.getByRole('region',{name:'Service offer approval'})
@@ -188,6 +188,74 @@ test('the customer can open a published quotation before payment activation', as
   await expect(page.getByText('Payment is not yet available.',{exact:false})).toBeVisible()
   await expect(page.getByRole('link',{name:'Pay Now'})).toHaveCount(0)
   await expect(page.getByRole('button',{name:'Accept and issue invoice'})).toHaveCount(0)
+})
+
+test('a manual payment report carries evidence, stays pending, and exposes receipts only after verification', async ({page}) => {
+  await fixtureSession(page)
+  const submissions=[]
+  let verified=false
+  await page.route(portalOrigin,route=>{
+    const path=new URL(route.request().url()).pathname
+    if(path.endsWith('/account_workspace')) return route.fulfill({json:'customer'})
+    if(path.endsWith('/service_invoice_details')) return route.fulfill({json:{depositRemaining:0,checkoutState:null,paymentOpen:true,booking:null}})
+    if(path.endsWith('/portal_read')) return route.fulfill({json:{id:invoice,case_id:housing,number:'PHS-INV-MANUAL',
+      status:verified?'part_paid':'unpaid',total_cents:22500,verified_cents:verified?10000:0,
+      manual_method:'manual_transfer',payment_instructions:'Use the approved fixture transfer instructions.',items:[],
+      payments:submissions.length?[{id:quote,amount_cents:10000,status:verified?'verified':'pending',
+        received_at:'2026-12-16T00:00:00Z',source:'manual',reference:'TEST-TRANSFER-25'}]:[]}})
+    if(path.endsWith('/submit_manual_payment')) {
+      submissions.push(route.request().postDataJSON())
+      return route.fulfill({json:{id:quote,status:'pending'}})
+    }
+    return route.fulfill({status:403,json:{}})
+  })
+  await page.goto(`/portal/invoices/${invoice}`)
+  await expect(page.getByText('Use the approved fixture transfer instructions.')).toBeVisible()
+  await page.getByLabel('Payment reference').fill('TEST-TRANSFER-25')
+  await page.getByLabel('Payment amount in USD').fill('100')
+  await page.getByLabel('When you paid').fill('2026-12-16T00:00')
+  await page.getByLabel('Transaction details').fill('Fixture customer payment details')
+  await page.getByLabel('Payment screenshot').setInputFiles({name:'fixture.png',mimeType:'image/png',
+    buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+kvX8AAAAASUVORK5CYII=','base64')})
+  await page.getByRole('button',{name:'Submit for verification'}).click()
+  await expect(page.getByText('Payment reported. The balance changes after independent review.')).toBeVisible()
+  await expect(page.getByText('Reference TEST-TRANSFER-25')).toBeVisible()
+  await expect(page.getByText('Available to report $125.00')).toBeVisible()
+  await expect(page.getByRole('button',{name:'Download payment receipt'})).toHaveCount(0)
+  expect(submissions[0]).toMatchObject({p_invoice:invoice,p_amount_cents:10000,p_reference:'TEST-TRANSFER-25',p_media_type:'image/png'})
+  expect(submissions[0].p_attachment).toMatch(/^iVBOR/)
+  verified=true
+  await page.reload()
+  await expect(page.getByRole('button',{name:'Download payment receipt'})).toBeVisible()
+  await expect(page.getByText('$125.00',{exact:true})).toBeVisible()
+})
+
+test('finance reviews the submitted evidence through the existing independent review action', async ({page}) => {
+  await fixtureSession(page)
+  const writes=[]
+  await page.route(portalOrigin,route=>{
+    const path=new URL(route.request().url()).pathname
+    if(path.endsWith('/admin_access')) return route.fulfill({json:{staff:true,aal:'aal2',permissions:['payments.verify']}})
+    if(path.endsWith('/billing_list')) return route.fulfill({json:{nextCursor:null,items:[{id:quote,invoice_id:invoice,
+      invoice_number:'PHS-INV-MANUAL',evidence_ref:'TEST-TRANSFER-25',amount_cents:10000,received_at:'2026-12-16T00:00:00Z',
+      status:writes.length?'verified':'pending',source:'manual',recorded_by_you:false}]}})
+    if(path.endsWith('/review_manual_payment_evidence')) return route.fulfill({json:{note:'Fixture transaction proof',
+      mediaType:'image/png',attachment:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+kvX8AAAAASUVORK5CYII='}})
+    if(path.endsWith('/billing_command')) {
+      writes.push(route.request().postDataJSON())
+      return route.fulfill({json:{status:'verified'}})
+    }
+    return route.fulfill({status:403,json:{}})
+  })
+  await page.goto(`/admin/payments?invoice=${invoice}`)
+  await page.getByRole('button',{name:'Verify',exact:true}).click()
+  const dialog=page.getByRole('dialog')
+  await expect(dialog.getByText('Fixture transaction proof')).toBeVisible()
+  await expect(dialog.getByRole('button',{name:'Download submitted screenshot'})).toBeEnabled()
+  await dialog.getByLabel('Review reason').fill('Independently confirmed against fixture settlement')
+  await dialog.getByRole('button',{name:'Save',exact:true}).click()
+  await expect(page.getByRole('button',{name:'Download payment receipt'})).toBeVisible()
+  expect(writes[0]).toMatchObject({p_action:'payment.review',p_id:quote,p_payload:{decision:'verified',expectedStatus:'pending'}})
 })
 
 test('the public customer OTP flow requests an existing account and handles cooldown neutrally', async ({page}) => {
